@@ -85,7 +85,8 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          target: google_apis
+          target: ${{ matrix.api >= 33 && 'default' || 'google_apis' }}
+          ram-size: 3072M
           profile: pixel_4
           disk-size: 3000M
           script: bash tools/check.sh out/LauncherYou-*.apk

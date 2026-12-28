@@ -40,6 +40,7 @@ S=$($A shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); W=${S%x*}; H=${S#*x}
 sw() { $A shell input swipe $((W * $1 / 100)) $((H * $2 / 100)) $((W * $3 / 100)) $((H * $4 / 100)) ${5:-250}; sleep ${6:-2}; }
 hold() { sw $1 $2 $1 $2 900 2; }
 
+$A shell settings put global hide_error_dialogs 1
 $A shell cmd package set-home-activity $P/.HomeActivity
 $A shell input keyevent 3; sleep 20; shot home1
 echo "главный экран: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"

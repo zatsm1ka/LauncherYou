@@ -71,6 +71,7 @@ final class Store {
     private final HashMap<String, Long> stamps = new HashMap<>();
     private HashMap<String, App> known = new HashMap<>();
     private String spec = "";
+    private boolean scanned;
 
     private Store(Context c) {
         this.c = c;
@@ -113,7 +114,7 @@ final class Store {
 
     void rescan() {
         work.removeCallbacks(scan);
-        work.postDelayed(scan, 200);
+        work.postDelayed(scan, 400);
     }
 
     private void forget(String name, UserHandle user) {
@@ -148,6 +149,7 @@ final class Store {
 
     /** After the grid has changed. Whatever has no room stays in the file for a larger grid. */
     void reflow(Grid g) {
+        if (items.isEmpty()) return;
         List<Item> now = g.reflow(items);
         if (now.size() < items.size()) return;
         items.clear();
@@ -157,7 +159,10 @@ final class Store {
 
     /** The first start: the phone's own default apps. */
     private void seed() {
-        if (layout.getBaseFile().exists() || !items.isEmpty() || apps.isEmpty()) return;
+        android.content.SharedPreferences once = c.getSharedPreferences("state", Context.MODE_PRIVATE);
+        if (once.getBoolean("filled", false) || apps.isEmpty()) return;
+        once.edit().putBoolean("filled", true).apply();
+        if (!items.isEmpty()) return;
         Grid g = Cfg.load(c).grid();
         int n = 0;
         Intent[] dock = {new Intent(Intent.ACTION_DIAL), new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")),
@@ -255,6 +260,7 @@ final class Store {
         int size = cfg.iconPx(c), plate = Look.pal(c).card2;
         HashMap<String, App> map = new HashMap<>();
         StringBuilder text = new StringBuilder();
+        boolean fresh = !scanned;
         for (UserHandle user : launcher.getProfiles()) {
             long serial = users.getSerialNumberForUser(user);
             for (LauncherActivityInfo info : launcher.getActivityList(null, user)) {
@@ -267,6 +273,7 @@ final class Store {
                     if (old != null && old.icon != null && had != null && had == stamp) {
                         app = old;
                     } else {
+                        fresh = true;
                         app = new App(key, info.getComponentName(), user, String.valueOf(info.getLabel()));
                         app.icon = draw(info, size, cfg.shape, plate, user);
                         keep(key, app.icon);
@@ -280,8 +287,12 @@ final class Store {
                 }
             }
         }
+        fresh |= map.size() != known.size();
         known = map;
-        Log.i("LauncherYou", "apps: " + map.size() + ", ms: " + (android.os.SystemClock.elapsedRealtime() - from));
+        Log.i("LauncherYou", "apps: " + map.size() + ", ms: " + (android.os.SystemClock.elapsedRealtime() - from) + (fresh ? "" : ", nothing new"));
+        // Android reports every small change of every app: the screen is touched only when something is different
+        if (!fresh) return;
+        scanned = true;
         publish(true);
         AtomicFile f = new AtomicFile(index());
         FileOutputStream out = null;
