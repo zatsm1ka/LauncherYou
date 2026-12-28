@@ -98,13 +98,16 @@ BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); PL=$(ls -d $ANDROID
 $BT/aapt2 compile --dir tools/pack/res -o pack.zip && $BT/aapt2 link -I $PL/android.jar --manifest tools/pack/AndroidManifest.xml -o pack.apk pack.zip
 keytool -genkeypair -keystore pack.jks -storepass 123456 -alias a -keyalg RSA -dname CN=a -validity 30 2>/dev/null; $BT/apksigner sign --ks pack.jks --ks-pass pass:123456 pack.apk && $A install -r pack.apk | tail -1
 $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Icons"; sleep 2; find "Icon pack"; press "Icon pack"; sleep 2; shot packs; press "Test pack"; sleep 4
-find "Notification dots"; press "Notification dots.*"; sleep 2; shot dots1; $A shell cmd notification allow_listener $P/$P.Dots; sleep 2; press "Back"; sleep 1
-press "Gestures"; sleep 2; press "Double tap"; sleep 2; shot gest1; press "Search"; sleep 2; shot gest2; press "Back"; sleep 1
+find "Notification dots"; press "Notification dots.*"; sleep 2; shot dots1; $A shell cmd notification allow_listener $P/$P.Dots; sleep 2; $A shell input keyevent 4; sleep 1
+press "Gestures"; sleep 2; press "Double tap"; sleep 2; shot gest1; press "Search"; sleep 2; shot gest2; $A shell input keyevent 4; sleep 1
 press "Smart folders"; sleep 3; shot smart; press "Make a folder"; sleep 3
-$A shell cmd notification post -t Test tag "Hello" >/dev/null 2>&1
+$A shell cmd notification post -t Test tag "Hello" 2>&1 | tail -1
 $A shell input keyevent 3; sleep 8; shot packed; sw 50 70 50 25 250 3; shot packed2; $A shell input keyevent 3; sleep 2
 $A logcat -d | grep "LauncherYou: pack" | cut -c1-160 | tail -3
-$A shell "input tap $((W / 2)) $((H * 60 / 100)); input tap $((W / 2)) $((H * 60 / 100))"; sleep 3; shot twotaps; $A shell input keyevent 3; sleep 2
+$A shell "input tap $((W / 2)) $((H * 60 / 100)); input tap $((W / 2)) $((H * 60 / 100))"; sleep 4; shot twotaps; $A shell input keyevent 3; sleep 2
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; find "Turbo while saving battery"; press "Turbo while saving battery.*"; sleep 1; shot saver
+$A shell dumpsys battery unplug; $A shell settings put global low_power 1; sleep 3; $A shell input keyevent 3; sleep 5; echo "энергосбережение: $($A shell settings get global low_power)"
+XY=$(where "Gallery|Photos"); $A shell input swipe $XY $XY 900; sleep 2; shot turbo; $A shell input keyevent 4; $A shell settings put global low_power 0; $A shell dumpsys battery reset; sleep 3
 if [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then for L in uk ru; do
   $A shell cmd locale set-app-locales $P --user 0 --locales $L; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 4; shot lang$L; sw 50 80 50 25 500 2; shot lang2$L
 done; $A shell cmd locale set-app-locales $P --user 0 --locales en; sleep 2; $A shell input keyevent 3; sleep 4; fi

@@ -45,6 +45,9 @@ final class MenuView extends FrameLayout {
     MenuView add(android.graphics.drawable.Drawable icon, String name, Runnable run) {
         android.widget.ImageView v = new android.widget.ImageView(ui.a);
         v.setImageDrawable(icon);
+        // new icons carry a wide margin of their own
+        v.setScaleX(1.45f);
+        v.setScaleY(1.45f);
         return add(v, name, run);
     }
 
