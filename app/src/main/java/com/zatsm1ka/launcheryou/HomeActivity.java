@@ -114,6 +114,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
     protected void onStop() {
         super.onStop();
         away = true;
+        forget();
+        swiped = false;
         store.awake(false);
         home.rest();
         try {
@@ -131,7 +133,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
             show();
         }
         // also when the app has not covered the screen yet: a quick press on home turns the movement back
-        if (home.getWidth() > 0 && (away || home.launching() || gesture != null)) home.comeBack(gesture);
+        swiped = gesture != null;
+        // a new start is already asked for: the screen does not come back in between
+        if (home.getWidth() > 0 && next == null && (away || home.launching() || gesture != null)) home.comeBack(gesture);
         gesture = null;
         resumed = true;
         away = false;
@@ -191,9 +195,15 @@ public final class HomeActivity extends Activity implements Store.Listener {
         gesture = Gesture.of(i);
         if (gesture != null) {
             // answered when the screen is ready
-            if (resumed) home.comeBack(gesture);
+            if (resumed) {
+                swiped = true;
+                shownAt = android.os.SystemClock.uptimeMillis();
+                if (next == null) home.comeBack(gesture);
+                gesture = null;
+            }
             return;
         }
+        forget();
         // only a press on the home button while the screen is already here
         // an app on its way: it turns back into its icon, the page stays
         if (home.launching()) {
@@ -234,14 +244,35 @@ public final class HomeActivity extends Activity implements Store.Listener {
         }
         if (!turbo) home.launch(app, home.drawer.open > .5f);
         // while the last app is still leaving the system would show the next one without any movement
-        long wait = turbo ? 0 : Math.max(0, shownAt + 260 - now);
+        long wait = Math.max(0, shownAt + (swiped ? 650 : turbo ? 0 : 260) - now);
+        forget();
         if (wait == 0) go(app, r, turbo);
         else {
-            // only a press on home in between calls it off
-            final HomeView at = home;
-            final int mine = at.turn;
-            at.postDelayed(() -> { if (mine == at.turn) go(app, r, turbo); }, wait);
+            next = () -> {
+                next = null;
+                go(app, r, turbo);
+            };
+            home.postDelayed(next, wait);
         }
+    }
+
+    /** The start that waits for the last window to leave. Only a press on home calls it off. */
+    private Runnable next;
+    /** The system is still flying a window here after a swipe. */
+    private boolean swiped;
+
+    private void forget() {
+        if (next != null) home.removeCallbacks(next);
+        next = null;
+    }
+
+    /** The window has landed: a waiting start goes at once. */
+    void landed() {
+        swiped = false;
+        if (next == null) return;
+        home.removeCallbacks(next);
+        // the system needs a moment to put its own things away
+        home.postDelayed(next, 40);
     }
 
     private static final int COLS = 11, ROWS = 15;

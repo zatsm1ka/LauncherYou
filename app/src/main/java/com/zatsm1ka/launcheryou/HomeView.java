@@ -614,6 +614,7 @@ final class HomeView extends FrameLayout {
 
     /** The system has finished. */
     void landed() {
+        a.landed();
         if (guest == null) return;
         android.util.Log.i("LauncherYou", "gesture: landed");
         leave();
