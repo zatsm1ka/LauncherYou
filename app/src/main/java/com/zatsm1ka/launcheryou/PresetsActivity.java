@@ -31,6 +31,7 @@ public final class PresetsActivity extends Activity {
     private Ui ui;
     private Preset out;
     private ScrollView scroll;
+    private boolean first = true;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -45,7 +46,7 @@ public final class PresetsActivity extends Activity {
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(true, outer);
         scroll = (ScrollView) outer[0].getChildAt(0);
-        body.addView(ui.title("Пресеты"));
+        ui.head(body, "Пресеты");
 
         LinearLayout c = ui.card(body);
         ui.section(c, "Сохранить то, что сейчас");
@@ -70,6 +71,8 @@ public final class PresetsActivity extends Activity {
         body.addView(load, Ui.gap(ui.px(18)));
         setContentView(outer[0]);
         scroll.post(() -> scroll.scrollTo(0, y));
+        if (first) ui.enter(body);
+        first = false;
     }
 
     private void again(int y) { scroll.post(() -> show(y)); }
@@ -127,18 +130,23 @@ public final class PresetsActivity extends Activity {
         TextView about = ui.text(p.about, 13, ui.p.text2, false);
         about.setPadding(ui.px(6), 0, ui.px(6), ui.px(10));
         c.addView(about);
-        TextView use = ui.button("Применить", true, v -> {
+        boolean on = p.name.equals(getSharedPreferences("state", MODE_PRIVATE).getString("preset", ""));
+        if (on) {
+            android.graphics.drawable.GradientDrawable ring = ui.shape(ui.p.card, 26);
+            ring.setStroke(ui.px(3), ui.p.primary);
+            c.setBackground(ring);
+        }
+        ui.soft(c).setOnClickListener(v -> {
             // a way back: the last look is always kept
             for (Preset x : Preset.own(this)) if (x.name.equals(BEFORE) && x.file != null && !x.file.equals(p.file)) x.delete();
             if (!p.name.equals(BEFORE)) keep(BEFORE);
             p.apply(this);
+            getSharedPreferences("state", MODE_PRIVATE).edit().putString("preset", p.name).apply();
             Store.get(this).rescan();
             say("Готово. Прошлый вид лежит здесь же: «" + BEFORE + "»");
-            again(0);
+            again(scroll.getScrollY());
         });
-        use.setContentDescription("Применить: " + p.name);
-        use.setPadding(0, ui.px(12), 0, ui.px(12));
-        c.addView(use, new LinearLayout.LayoutParams(-1, -2));
+        c.setContentDescription("Применить: " + p.name);
         if (p.file == null) return c;
         LinearLayout r = ui.row();
         TextView save = ui.button("В файл", false, v -> {

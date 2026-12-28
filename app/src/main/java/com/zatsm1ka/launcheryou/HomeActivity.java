@@ -121,8 +121,10 @@ public final class HomeActivity extends Activity implements Store.Listener {
             store.rescan();
             show();
         }
-        if (away) home.arrive();
+        // also when the app has not covered the screen yet: a quick press on home turns the movement back
+        if (home.getWidth() > 0 && (away || home.launching())) home.comeBack();
         away = false;
+        lastLaunch = 0;
         LauncherApps.PinItemRequest r = pin;
         pin = null;
         AppWidgetProviderInfo info = r == null || !r.isValid() ? null : r.getAppWidgetProviderInfo(this);
@@ -175,7 +177,11 @@ public final class HomeActivity extends Activity implements Store.Listener {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         // only a press on the home button while the screen is already here
-        if (hasWindowFocus() || home.drawer.open > 0) home.home();
+        // an app on its way: it turns back into its icon, the page stays
+        if (home.launching()) {
+            if (home.drawer.open > 0) home.openDrawer(false);
+            if (hasWindowFocus()) home.comeBack();
+        } else if (hasWindowFocus() || home.drawer.open > 0) home.home();
     }
 
     @Override
@@ -193,7 +199,13 @@ public final class HomeActivity extends Activity implements Store.Listener {
 
     // --- Apps
 
+    private long lastLaunch;
+
     void launch(App app, View from) {
+        // only a double tap is dropped; after coming home the next tap counts at once
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastLaunch < 350) return;
+        lastLaunch = now;
         Bundle how = null;
         Rect r = null;
         if (from != null) {

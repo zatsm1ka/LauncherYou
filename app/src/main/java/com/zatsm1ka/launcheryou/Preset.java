@@ -39,8 +39,8 @@ final class Preset {
     static List<Preset> ready() {
         List<Preset> l = new ArrayList<>();
         l.add(new Preset("Material You", "Печенька в цвет обоев", "shape=2\nthemed=true\nthemedMenu=true\ncols=4\nrows=6\ndock=5\nicon=106\n", null, null));
-        l.add(new Preset("Чистый", "Без подписей", "shape=0\nlabels=false\ncols=4\nrows=6\ndock=4\nicon=108\nback=2\n", null, null));
-        l.add(new Preset("Минимал", "Крупно, в один цвет", "shape=1\nthemed=true\nlabels=false\ncols=3\nrows=5\ndock=3\nicon=122\nside=24\noften=false\n", null, null));
+        l.add(new Preset("Чистый", "Без подписей", "shape=0\nlabels=false\ncard=false\ncols=4\nrows=6\ndock=4\nicon=108\nback=2\n", null, null));
+        l.add(new Preset("Минимал", "Крупно, в один цвет", "shape=1\nthemed=true\nlabels=false\ncols=3\nrows=5\ndock=3\nicon=122\nside=24\noften=false\ncard=false\n", null, null));
         l.add(new Preset("Всё под рукой", "Плотная сетка", "shape=1\ncols=5\nrows=8\ndock=6\nicon=88\ntext=11\ndrawerCols=5\nletters=true\nside=8\n", null, null));
         return l;
     }
@@ -142,6 +142,10 @@ final class Preset {
         q.setFakeBoldText(true);
         c.drawText("12:30", w / 2f, h * .05f + uh * .9f, q);
         int[] colors = themed ? new int[]{p.card} : new int[]{0xFF4E7FE0, 0xFFF0B23A, 0xFFE0614E, 0xFF3F9E68, 0xFF8A63D2};
+        if (!settings.contains("card=false")) {
+            q.setColor(p.card);
+            c.drawRoundRect(w * .04f, h * .93f - s * .85f, w * .96f, Math.min(h * .985f, h * .93f + s * .85f), s * .6f, s * .6f, q);
+        }
         for (int r = 2; r <= rows; r++) {
             boolean low = r == rows;
             int n = low ? dock : cols;
@@ -151,7 +155,7 @@ final class Preset {
                 float x = side + ux * (i + .5f), y = low ? h * .93f : h * .05f + uh * (r + .4f);
                 c.save();
                 c.translate(x - s / 2, y - s / 2);
-                q.setColor(colors[(r * 2 + i) % colors.length]);
+                q.setColor(themed && low && !settings.contains("card=false") ? p.primaryC : colors[(r * 2 + i) % colors.length]);
                 Path plate = Art.plate(shape, s);
                 c.drawPath(plate, q);
                 c.restore();

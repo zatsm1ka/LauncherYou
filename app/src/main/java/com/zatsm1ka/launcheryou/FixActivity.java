@@ -21,6 +21,7 @@ public final class FixActivity extends Activity {
     private Drawable raw;
     private ImageView now;
     private EditText name;
+    private boolean first = true;
     private ScrollView scroll;
 
     @Override
@@ -48,7 +49,7 @@ public final class FixActivity extends Activity {
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(true, outer);
         scroll = (ScrollView) outer[0].getChildAt(0);
-        body.addView(ui.title(app.own));
+        ui.head(body, app.own);
 
         LinearLayout c = ui.card(body), row = ui.row();
         c.addView(row);
@@ -70,7 +71,8 @@ public final class FixActivity extends Activity {
         ui.section(c, "Вид");
         ui.chips(c, new String[]{"Общий", "Родная", "Тема", "Акцент"}, fix.kind + 1, n -> {
             fix.kind = n - 1;
-            again();
+            now.setImageBitmap(picture(fix));
+            hop();
         });
         bar(c, "Размер картинки", fix.scale, 50, 150, "%", n -> fix.scale = n);
         bar(c, "Выше или ниже", fix.up, -20, 20, "", n -> fix.up = n);
@@ -82,11 +84,7 @@ public final class FixActivity extends Activity {
         c.addView(name);
 
         c = ui.card(body);
-        ui.section(c, "Скрыть из меню");
-        ui.chips(c, new String[]{"Нет", "Да"}, fix.hidden ? 1 : 0, n -> {
-            fix.hidden = n == 1;
-            again();
-        });
+        ui.toggle(c, "Скрыть из меню", null, fix.hidden, n -> fix.hidden = n == 1);
         ui.hint(c, "Найти его можно будет в настройках: «Скрытые приложения».");
 
         body.addView(ui.button("Вернуть как было", false, v -> {
@@ -96,6 +94,19 @@ public final class FixActivity extends Activity {
         }), Ui.gap(ui.px(16)));
         setContentView(outer[0]);
         scroll.post(() -> scroll.scrollTo(0, y));
+        if (first) ui.enter(body);
+        first = false;
+    }
+
+    /** The new picture answers with a little jump. */
+    private void hop() {
+        if (Cfg.load(this).turbo) return;
+        final ImageView v = now;
+        Spring s = new Spring(.40f, .5f, .8f, k -> {
+            v.setScaleX(k);
+            v.setScaleY(k);
+        });
+        s.to(1, 0);
     }
 
     private void again() {

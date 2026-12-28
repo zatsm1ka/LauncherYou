@@ -72,7 +72,7 @@ public final class WidgetsActivity extends Activity {
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(false, outer);
         body.setPadding(ui.px(16), 0, ui.px(16), 0);
-        body.addView(ui.title("Виджеты"));
+        ui.head(body, "Виджеты");
         ListView list = new ListView(this);
         list.setDivider(new ColorDrawable(0));
         list.setDividerHeight(ui.px(12));
@@ -92,6 +92,19 @@ public final class WidgetsActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         thread.quit();
+    }
+
+    private int risen;
+
+    /** The first cards come up one after another. */
+    private void rise(View v, int n) {
+        if (risen++ > 6 || Cfg.load(this).turbo) return;
+        v.setAlpha(0);
+        v.setTranslationY(ui.px(70 + 26 * n));
+        v.postDelayed(() -> new Spring(.55f, .84f, 0, k -> {
+            v.setAlpha(Math.max(0, Math.min(1, k * 1.6f)));
+            v.setTranslationY((1 - k) * ui.px(70 + 26 * n));
+        }).to(1, 0), 30 + 45L * n);
     }
 
     private void picture(Row r, ImageView to) {
@@ -144,6 +157,7 @@ public final class WidgetsActivity extends Activity {
             if (card == null) {
                 card = ui.column();
                 card.setBackground(ui.shape(ui.p.card, 26));
+                rise(card, n);
                 card.setPadding(ui.px(18), ui.px(16), ui.px(18), ui.px(16));
                 ImageView i = new ImageView(WidgetsActivity.this);
                 i.setScaleType(ImageView.ScaleType.FIT_CENTER);

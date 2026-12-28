@@ -11,7 +11,7 @@ final class Cfg {
     static final int BLUR = 0, TINT = 1, SOLID = 2;
 
     final int cols, rows, dock, side, icon, text, shape, drawerCols, back, motion;
-    final boolean labels, half, turbo, themed, themedMenu, letters, often, shade, lock;
+    final boolean labels, half, turbo, themed, themedMenu, letters, often, shade, lock, card;
 
     private Cfg(SharedPreferences p) {
         cols = num(p, "cols", 4, 3, 7);
@@ -33,6 +33,7 @@ final class Cfg {
         often = yes(p, "often", true);
         shade = yes(p, "shade", true);
         lock = yes(p, "lock", false);
+        card = yes(p, "card", true);
     }
 
     private static int num(SharedPreferences p, String key, int def, int min, int max) {

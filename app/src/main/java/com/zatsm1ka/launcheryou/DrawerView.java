@@ -186,6 +186,11 @@ final class DrawerView extends FrameLayout {
     void open(float v) {
         open = Math.max(0, Math.min(1, v));
         setTranslationY((1 - open) * getHeight());
+        if (!cfg.turbo) {
+            float late = 1 - open;
+            for (int i = 0; i < grid.getChildCount(); i++) grid.getChildAt(i).setTranslationY(late * late * (i / cfg.drawerCols + 1) * ui.px(34));
+            often.setTranslationY(late * late * ui.px(24));
+        }
         int now = open > 0 ? VISIBLE : INVISIBLE;
         if (getVisibility() != now) {
             if (now == INVISIBLE) keyboard(false);
@@ -324,6 +329,7 @@ final class DrawerView extends FrameLayout {
                 v.setLayoutParams(new AbsListView.LayoutParams(-1, v.need() + ui.px(22)));
                 v.setOnClickListener(x -> a.launch(((Cell) x).app, x));
             }
+            v.setTranslationY(0);
             v.set(shown.get(n), "");
             return v;
         }

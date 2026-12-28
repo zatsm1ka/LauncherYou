@@ -1,6 +1,8 @@
 package com.zatsm1ka.launcheryou;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,6 +12,29 @@ final class PageView extends ViewGroup {
     final int page;
     private final Grid grid;
     private final int side, gap;
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float round;
+    private int card, edge;
+
+    /** The card behind the dock. */
+    void card(int color, int edge, float round) {
+        card = color;
+        this.edge = edge;
+        this.round = round;
+        setWillNotDraw(false);
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        if (card == 0) return;
+        paint.setColor(card);
+        c.drawRoundRect(edge, 0, getWidth() - edge, getHeight(), round, round, paint);
+    }
+
+    @Override
+    public boolean hasOverlappingRendering() { return card != 0; }
 
     PageView(Context c, int page, Grid grid, int side, int gap) {
         super(c);

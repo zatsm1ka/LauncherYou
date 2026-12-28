@@ -11,6 +11,8 @@ import android.widget.TextView;
 final class MenuView extends FrameLayout {
     private final Ui ui;
     private final LinearLayout card;
+    private final Spring spring;
+    private boolean leaving;
 
     MenuView(Ui ui) {
         super(ui.a);
@@ -21,7 +23,26 @@ final class MenuView extends FrameLayout {
         card.setElevation(ui.px(8));
         card.setClickable(true);
         addView(card, new LayoutParams(ui.px(236), -2));
+        Cfg cfg = Cfg.load(ui.a);
+        turbo = cfg.turbo;
+        spring = new Spring(cfg.motion == 2 ? .24f : .34f, cfg.motion == 1 ? .72f : 1, 0, this::step);
     }
+
+    private final boolean turbo;
+
+    private void step(float v) {
+        card.setScaleX(.35f + .65f * v);
+        card.setScaleY(.35f + .65f * v);
+        card.setAlpha(Math.max(0, Math.min(1, v * 2)));
+        // the lines come one after another
+        for (int i = 0; i < card.getChildCount(); i++) {
+            float f = Math.max(0, Math.min(1, v * (1.6f + .25f * i) - .6f - .25f * i));
+            card.getChildAt(i).setAlpha(f);
+            card.getChildAt(i).setTranslationX((1 - f) * ui.px(14));
+        }
+    }
+
+    boolean leaving() { return leaving; }
 
     MenuView add(String icon, String name, Runnable run) {
         LinearLayout r = ui.row();
@@ -49,16 +70,27 @@ final class MenuView extends FrameLayout {
         if (up < top + m) up = Math.min(y + ui.px(36), to.getHeight() - bottom - h - m);
         card.setTranslationX(left);
         card.setTranslationY(up);
-        card.setAlpha(0);
-        card.animate().alpha(1).setDuration(110).start();
+        card.setPivotX(Math.max(0, Math.min(w, x - left)));
+        card.setPivotY(up > y ? 0 : h);
+        if (turbo) return;
+        step(0);
+        spring.to(1, 0);
     }
 
     void close() {
-        if (getParent() != null) ((FrameLayout) getParent()).removeView(this);
+        if (leaving || getParent() == null) return;
+        leaving = true;
+        if (turbo) {
+            ((FrameLayout) getParent()).removeView(this);
+            return;
+        }
+        spring.tune(.2f, 1);
+        spring.to(0, 0, () -> { if (getParent() != null) ((FrameLayout) getParent()).removeView(this); });
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (leaving) return false;
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) close();
         return true;
     }

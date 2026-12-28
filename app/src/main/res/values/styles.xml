@@ -2,12 +2,36 @@
 <resources>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">#6B4EA2</item>
+        <item name="android:windowAnimationStyle">@style/ScreenWindow</item>
     </style>
     <style name="Home" parent="@style/App">
+        <item name="android:windowAnimationStyle">@style/HomeWindow</item>
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="ScreenWindow" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/screen_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/hold</item>
+        <item name="android:activityCloseEnterAnimation">@anim/hold</item>
+        <item name="android:activityCloseExitAnimation">@anim/screen_out</item>
+        <item name="android:taskOpenEnterAnimation">@anim/screen_in</item>
+        <item name="android:taskOpenExitAnimation">@anim/hold</item>
+        <item name="android:wallpaperCloseEnterAnimation">@anim/screen_in</item>
+        <item name="android:wallpaperCloseExitAnimation">@anim/hold</item>
+        <item name="android:wallpaperOpenEnterAnimation">@anim/home_in</item>
+        <item name="android:wallpaperOpenExitAnimation">@anim/screen_out</item>
+    </style>
+    <style name="HomeWindow" parent="@android:style/Animation.Activity">
+        <item name="android:wallpaperOpenEnterAnimation">@anim/home_in</item>
+        <item name="android:wallpaperOpenExitAnimation">@anim/app_out</item>
+        <item name="android:wallpaperCloseEnterAnimation">@anim/app_in</item>
+        <item name="android:wallpaperCloseExitAnimation">@anim/hold</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/home_in</item>
+        <item name="android:taskToFrontExitAnimation">@anim/app_out</item>
+        <item name="android:taskCloseEnterAnimation">@anim/home_in</item>
+        <item name="android:taskCloseExitAnimation">@anim/app_out</item>
     </style>
 </resources>

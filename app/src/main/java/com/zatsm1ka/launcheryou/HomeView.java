@@ -137,12 +137,13 @@ final class HomeView extends FrameLayout {
         }
         int h = dockHeight(), dots = px(22);
         LayoutParams lp = new LayoutParams(-1, -1);
-        lp.setMargins(0, top + px(6), 0, bottom + h + dots);
+        lp.setMargins(0, top + px(6), 0, bottom + h + dots + (cfg.card ? px(8) : 0));
         pager.setLayoutParams(lp);
         if (dock != null) removeView(dock);
-        dock = new PageView(a, Item.DOCK, grid, px(cfg.side), px(5));
+        dock = new PageView(a, Item.DOCK, grid, px(cfg.card ? 22 : cfg.side), px(5));
+        if (cfg.card) dock.card(Art.fade(ui.p.card, 225), px(12), px(32));
         LayoutParams d = new LayoutParams(-1, h, android.view.Gravity.BOTTOM);
-        d.bottomMargin = bottom;
+        d.bottomMargin = bottom + (cfg.card ? px(8) : 0);
         addView(dock, 1, d);
         int n = Math.min(Grid.MAX_PAGES, Grid.pages(store.items));
         for (int i = 0; i < n; i++) addPage();
@@ -183,6 +184,7 @@ final class HomeView extends FrameLayout {
                     for (int i = 0; i < p.getChildCount(); i++) {
                         View v = p.getChildAt(i);
                         float[] a = before.get(v.getTag()), b = now.get(v.getTag());
+                        if (a == null && b != null && !before.isEmpty() && pop(v)) continue;
                         if (a == null || b == null || Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 2) continue;
                         movers.add(v);
                         ways.add(new float[]{a[0] - b[0], a[1] - b[1]});
@@ -195,6 +197,18 @@ final class HomeView extends FrameLayout {
                 return true;
             }
         });
+    }
+
+    /** Something new on the screen pops up. */
+    private boolean pop(View v) {
+        Spring s = new Spring(cfg.swing(), Math.min(.72f, cfg.damping()), .4f, k -> {
+            v.setScaleX(k);
+            v.setScaleY(k);
+            v.setAlpha(Math.max(0, Math.min(1, (k - .4f) * 3)));
+        });
+        s.set(.4f);
+        s.to(1, 0);
+        return true;
     }
 
     private void shuffled(float v) {
@@ -279,6 +293,12 @@ final class HomeView extends FrameLayout {
             PageView p = pages.get(i);
             float x = (i - at) * w;
             p.setTranslationX(x);
+            if (!cfg.turbo) {
+                float off = w == 0 ? 0 : Math.min(1, Math.abs(x) / w);
+                p.setScaleX(1 - .10f * off);
+                p.setScaleY(1 - .10f * off);
+                p.setAlpha(1 - .55f * off);
+            }
             int now = Math.abs(x) < w || w == 0 ? VISIBLE : INVISIBLE;
             if (p.getVisibility() != now) p.setVisibility(now);
         }
@@ -333,7 +353,7 @@ final class HomeView extends FrameLayout {
                 c.setScaleY(.8f + .2f * f);
                 c.setTranslationX(dx * .22f * (1 - f));
                 c.setTranslationY(dy * .22f * (1 - f));
-                c.setAlpha(Math.max(0, Math.min(1, f * 1.4f)));
+                c.setAlpha(c == hidden ? 0 : Math.max(0, Math.min(1, f * 1.4f)));
             }
         }
     }
@@ -389,20 +409,68 @@ final class HomeView extends FrameLayout {
         depth();
     }
 
-    // --- Starting an app: a sheet grows out of its icon, the window of the app takes its place
+    // --- Starting an app: a card grows out of its icon. Coming back: the card goes into the same icon
+
+    /** The app that lies over this screen, opened from here. */
+    private String above;
+    private Bitmap aboveIcon;
+    private View hidden;
 
     /** @param r the icon in this view */
     void launch(App app, RectF r, boolean menu) {
         endLaunch();
-        launch = new Launch(menu ? app.menu : app.icon, r);
+        above = app.key;
+        aboveIcon = menu ? app.menu : app.icon;
+        launch = new Launch(aboveIcon, r);
         addView(launch, new LayoutParams(-1, -1));
         launch.spring.to(1, 0);
         // the app did not come: show the screen again
         final Launch mine = launch;
-        postDelayed(() -> { if (launch == mine) endLaunch(); }, 4000);
+        postDelayed(() -> { if (launch == mine && !mine.closing) comeBack(); }, 3500);
+    }
+
+    boolean launching() { return launch != null; }
+
+    /** The home screen is visible again. Called before its first frame. */
+    void comeBack() {
+        if (cfg.turbo || pages.isEmpty() || getWidth() == 0) {
+            endLaunch();
+            above = null;
+            return;
+        }
+        String key = above;
+        above = null;
+        if (key == null) {
+            endLaunch();
+            arrive();
+            return;
+        }
+        if (launch == null) {
+            launch = new Launch(aboveIcon, new RectF());
+            launch.spring.value = 1;
+            addView(launch, new LayoutParams(-1, -1));
+        }
+        launch.close(home(key));
+        arrive();
+    }
+
+    /** The icon of this app on the screen now, alone or in a folder. */
+    private Cell home(String key) {
+        Cell in = null;
+        for (PageView p : new PageView[]{pages.get(page()), dock}) {
+            for (int i = 0; i < p.getChildCount(); i++) {
+                Item it = (Item) p.getChildAt(i).getTag();
+                if (it.widget || !(p.getChildAt(i) instanceof Cell)) continue;
+                if (it.key.equals(key)) return (Cell) p.getChildAt(i);
+                if (it.folder && (" " + it.key + " ").contains(" " + key + " ")) in = (Cell) p.getChildAt(i);
+            }
+        }
+        return in;
     }
 
     private void endLaunch() {
+        if (hidden != null) hidden.setAlpha(1);
+        hidden = null;
         if (launch == null) return;
         launch.spring.stop();
         removeView(launch);
@@ -410,10 +478,12 @@ final class HomeView extends FrameLayout {
         depth();
     }
 
+    /** Never takes touches: the icons under it answer at once, also in the middle of the movement. */
     private final class Launch extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Bitmap icon;
-        private final RectF from, now = new RectF();
+        private final RectF from, now = new RectF(), at = new RectF();
+        private boolean closing, lost;
         private final Spring spring = new Spring(.36f, 1, 0, v -> {
             invalidate();
             depth();
@@ -427,22 +497,46 @@ final class HomeView extends FrameLayout {
 
         float value() { return Math.max(0, Math.min(1, spring.value)); }
 
-        @Override
-        protected void onDraw(Canvas c) {
-            float v = value(), w = getWidth(), h = getHeight();
-            now.set(from.left * (1 - v), from.top * (1 - v), from.right + (w - from.right) * v, from.bottom + (h - from.bottom) * v);
-            float r = Math.min(now.width(), now.height()) / 2 * (1 - v) + px(28) * v;
-            paint.setColor(Art.fade(ui.page(), Math.round(255 * Math.min(1, v * 5))));
-            c.drawRoundRect(now, r, r, paint);
-            if (icon == null) return;
-            float s = from.width() + (px(104) - from.width()) * v;
-            paint.setColor(0xFF000000);
-            RectF at = new RectF(now.centerX() - s / 2, now.centerY() - s / 2, now.centerX() + s / 2, now.centerY() + s / 2);
-            c.drawBitmap(icon, null, at, paint);
+        void close(Cell to) {
+            closing = true;
+            if (to != null) {
+                View p = (View) to.getParent();
+                from.set(to.icon());
+                from.offset(to.getLeft() + p.getLeft(), to.getTop() + (p == dock ? dock.getTop() : pager.getTop()));
+                // a folder stays: the app melts into it
+                lost = ((Item) to.getTag()).folder;
+                if (!lost) {
+                    hidden = to;
+                    to.setAlpha(0);
+                }
+            } else {
+                // not on this page: it goes down to where the drawer lives
+                lost = true;
+                float s = cfg.iconPx(a), x = getRootView().getWidth() / 2f, y = HomeView.this.getHeight() - s * 1.2f;
+                from.set(x - s / 2, y - s / 2, x + s / 2, y + s / 2);
+            }
+            depth();
+            spring.tune(cfg.swing() * .95f, cfg.motion == 1 ? .82f : 1);
+            spring.to(0, 0, HomeView.this::endLaunch);
+            invalidate();
         }
 
         @Override
-        public boolean onTouchEvent(MotionEvent e) { return true; }
+        protected void onDraw(Canvas c) {
+            // while closing the spring may go a little past the icon: the icon answers with a small squeeze
+            float raw = spring.value, v = value(), w = getWidth(), h = getHeight();
+            now.set(from.left * (1 - v), from.top * (1 - v), from.right + (w - from.right) * v, from.bottom + (h - from.bottom) * v);
+            float r = Math.min(now.width(), now.height()) / 2 * (1 - v) + px(30) * v;
+            float body = closing ? Math.min(1, v * 3.2f) : Math.min(1, v * 5);
+            paint.setColor(Art.fade(ui.page(), Math.round(255 * body)));
+            c.drawRoundRect(now, r, r, paint);
+            if (icon == null) return;
+            float s = from.width() + (px(104) - from.width()) * v;
+            if (raw < 0) s *= 1 + raw * 1.6f;
+            paint.setColor(Art.fade(0xFF000000, lost ? Math.round(255 * Math.min(1, v * 2)) : 255));
+            at.set(now.centerX() - s / 2, now.centerY() - s / 2, now.centerX() + s / 2, now.centerY() + s / 2);
+            c.drawBitmap(icon, null, at, paint);
+        }
     }
 
     // --- Folders
@@ -506,7 +600,7 @@ final class HomeView extends FrameLayout {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX();
                 downY = e.getY();
-                if (menu() == null && resize == null && launch == null && (drawer.open == 0 || drawer.open == 1)) {
+                if (menu() == null && resize == null && (drawer.open == 0 || drawer.open == 1)) {
                     longWaits = true;
                     postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
                 }
@@ -527,14 +621,14 @@ final class HomeView extends FrameLayout {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
-        if (menu() != null || resize != null || folder != null || launch != null) return false;
+        if (menu() != null || resize != null || folder != null) return false;
         track(e);
         return mode == PAGES || mode == DRAWER;
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (menu() != null || resize != null || folder != null || launch != null) return false;
+        if (menu() != null || resize != null || folder != null) return false;
         if (e.getActionMasked() != MotionEvent.ACTION_DOWN) track(e);
         return true;
     }
@@ -546,7 +640,7 @@ final class HomeView extends FrameLayout {
                 speed.clear();
                 speed.addMovement(e);
                 // a finger on a moving page takes it over at once
-                boolean moving = paging.running() && Math.abs(at - paging.target()) > .02f || sheet.running() && Math.abs(drawer.open - sheet.target()) > .02f;
+                boolean moving = paging.running() && Math.abs(at - paging.target()) > .06f || sheet.running() && Math.abs(drawer.open - sheet.target()) > .06f;
                 paging.stop();
                 sheet.stop();
                 if (!moving) {
@@ -687,8 +781,11 @@ final class HomeView extends FrameLayout {
     }
 
     private MenuView menu() {
-        View v = getChildCount() == 0 ? null : getChildAt(getChildCount() - 1);
-        return v instanceof MenuView ? (MenuView) v : null;
+        for (int i = getChildCount() - 1; i >= 0; i--) {
+            View v = getChildAt(i);
+            if (v instanceof MenuView && !((MenuView) v).leaving()) return (MenuView) v;
+        }
+        return null;
     }
 
     private boolean closeMenu() {
@@ -719,6 +816,22 @@ final class HomeView extends FrameLayout {
     }
 
     private void remove(Item it) {
+        View v = null;
+        for (PageView p : new PageView[]{dock, pages.get(page())}) for (int i = 0; i < p.getChildCount(); i++) if (p.getChildAt(i).getTag() == it) v = p.getChildAt(i);
+        final View gone = v;
+        if (gone == null || cfg.turbo) {
+            drop(it);
+            return;
+        }
+        new Spring(.22f, 1, 1, k -> {
+            gone.setScaleX(k);
+            gone.setScaleY(k);
+            gone.setAlpha(Math.max(0, Math.min(1, k)));
+        }).to(0, 0, () -> drop(it));
+    }
+
+    private void drop(Item it) {
+        if (!store.items.contains(it)) return;
         store.items.remove(it);
         if (it.widget) a.forget(it);
         Grid.closeDock(store.items);
@@ -941,6 +1054,8 @@ final class HomeView extends FrameLayout {
         closeResize();
         resize = new ResizeView(it);
         addView(resize, new LayoutParams(-1, -1));
+        if (!cfg.turbo) resize.grow.to(1, 0);
+        else resize.grow.set(1);
     }
 
     private void closeResize() {
@@ -955,6 +1070,7 @@ final class HomeView extends FrameLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         /** 1 left, 2 top, 4 right, 8 bottom. */
         private int edge;
+        private final Spring grow = new Spring(.36f, .6f, 0, v -> invalidate());
 
         ResizeView(Item it) {
             super(a);
@@ -970,6 +1086,8 @@ final class HomeView extends FrameLayout {
         @Override
         protected void onDraw(Canvas c) {
             Rect r = frame();
+            int in = Math.round((1 - grow.value) * px(26));
+            r.inset(in, in);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(px(3));
             paint.setColor(ui.p.primary);
@@ -978,9 +1096,9 @@ final class HomeView extends FrameLayout {
             int[][] dots = {{r.left, r.centerY()}, {r.centerX(), r.top}, {r.right, r.centerY()}, {r.centerX(), r.bottom}};
             for (int[] d : dots) {
                 paint.setColor(ui.p.primary);
-                c.drawCircle(d[0], d[1], px(10), paint);
+                c.drawCircle(d[0], d[1], Math.max(0, px(10) * grow.value), paint);
                 paint.setColor(ui.p.onPrimary);
-                c.drawCircle(d[0], d[1], px(4), paint);
+                c.drawCircle(d[0], d[1], Math.max(0, px(4) * grow.value), paint);
             }
         }
 
@@ -1048,11 +1166,12 @@ final class HomeView extends FrameLayout {
             int n = pages.size();
             float y = pager.getBottom() + px(11);
             if (n > 1 && drawer.open < 1) {
-                float step = px(14), x = getWidth() / 2f - step * (n - 1) / 2;
+                float gap = px(7), small = px(6), wide = px(20), all = small * (n - 1) + wide + gap * (n - 1), x = (getWidth() - all) / 2;
                 for (int i = 0; i < n; i++) {
-                    float on = Math.max(0, 1 - Math.abs(i - at));
+                    float on = Math.max(0, 1 - Math.abs(i - at)), w = small + (wide - small) * on;
                     paint.setColor(Art.fade(name, Math.round((110 + 145 * on) * (1 - drawer.open))));
-                    c.drawCircle(x + i * step, y, px(3) + px(1) * on, paint);
+                    c.drawRoundRect(x, y - small / 2, x + w, y + small / 2, small, small, paint);
+                    x += w + gap;
                 }
             }
             if (item == null || !moved || picture == null) return;

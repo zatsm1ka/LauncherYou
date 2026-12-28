@@ -5,49 +5,133 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Grid, icons, drawer and speed. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Settings of the launcher: the main list, icons and grid with a live picture of the result. */
 public final class SettingsActivity extends Activity {
+    private static final int MAIN = 0, ICONS = 1, GRID = 2;
+
     private SharedPreferences prefs;
     private Ui ui;
+    private FrameLayout host;
     private ScrollView scroll;
+    private View screen;
+    private int page = MAIN, mainY;
+    /** The grid page shows the home screen or the drawer. */
+    private boolean menu;
+    private Sample picture;
+    private String state = "";
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = Cfg.prefs(this);
-        show(0);
+        host = new FrameLayout(this);
+        setContentView(host);
+        if (b != null) page = b.getInt("page");
+        show(0, 0, b == null);
     }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putInt("page", page);
+    }
+
+    private String state() { return Look.hash(this) + " " + ours() + LockService.ready() + prefs.getAll(); }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (scroll != null) show(scroll.getScrollY());
+        if (!state.isEmpty() && !state.equals(state())) show(scroll.getScrollY(), 0, false);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        state = state();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (page == MAIN) {
+            super.onBackPressed();
+            return;
+        }
+        page = MAIN;
+        show(mainY, -1, false);
+    }
+
+    private void go(int to) {
+        mainY = scroll.getScrollY();
+        page = to;
+        show(0, 1, true);
     }
 
     private void again() {
         final int y = scroll.getScrollY();
         // after the touch: the view under the finger must not disappear in the middle of it
-        scroll.post(() -> show(y));
+        scroll.post(() -> show(y, 0, false));
     }
 
-    private void show(int y) {
+    /** @param way 1 deeper, -1 back, 0 the same place drawn again */
+    private void show(int y, int way, boolean enter) {
         ui = new Ui(this);
         Cfg c = Cfg.load(this);
         ViewGroup[] outer = new ViewGroup[1];
-        LinearLayout body = ui.screen(true, outer), card;
+        LinearLayout body = ui.screen(true, outer);
         scroll = (ScrollView) outer[0].getChildAt(0);
-        body.addView(ui.title("LauncherYou"));
+        picture = null;
+        if (page == ICONS) icons(body, c);
+        else if (page == GRID) grid(body, c);
+        else main(body, c);
+        final View before = screen, now = outer[0];
+        screen = now;
+        host.setBackgroundColor(ui.page());
+        host.addView(now, new FrameLayout.LayoutParams(-1, -1));
+        now.requestApplyInsets();
+        final ScrollView s = scroll;
+        s.post(() -> s.scrollTo(0, y));
+        if (enter) ui.enter(body);
+        if (before == null) return;
+        if (way == 0 || c.turbo) {
+            host.removeView(before);
+            return;
+        }
+        final int w = host.getWidth();
+        if (way < 0) before.bringToFront();
+        new Spring(.40f, 1, 0, v -> {
+            // the upper sheet covers the whole way, the lower one a quarter of it
+            now.setTranslationX(way > 0 ? w * (1 - v) : -w * .25f * (1 - v));
+            before.setTranslationX(way > 0 ? -w * .25f * v : w * v);
+        }).to(1, 0, () -> host.removeView(before));
+        now.setTranslationX(way > 0 ? w : -w * .25f);
+    }
 
+    // --- Pages
+
+    private void main(LinearLayout body, Cfg c) {
+        body.addView(ui.title("LauncherYou"));
+        LinearLayout card;
         if (!ours()) {
             card = ui.card(body);
             ui.section(card, "Сделай LauncherYou главным");
@@ -56,79 +140,309 @@ public final class SettingsActivity extends Activity {
         }
 
         card = ui.card(body);
-        ui.section(card, "Пресеты");
-        ui.text(card, "Готовые виды экрана и свои, с превью.");
-        card.addView(ui.button("Открыть", true, v -> open(new Intent(this, PresetsActivity.class))), Ui.gap(ui.px(14)));
+        card.setPadding(ui.px(20), ui.px(8), ui.px(16), ui.px(8));
+        ui.link(card, "Пресеты", "Готовые и свои, с превью", () -> open(new Intent(this, PresetsActivity.class)));
+        ui.link(card, "Иконки", "Размер, подписи, форма, тема", () -> go(ICONS));
+        ui.link(card, "Сетка", "Рабочий стол и меню отдельно", () -> go(GRID));
 
         card = ui.card(body);
         ui.section(card, "Анимации");
-        ui.chips(card, new String[]{"Мягкие", "Упругие", "Быстрые"}, c.motion, n -> set("motion", n));
-        label(card, "Турбо");
-        yes(card, "turbo", c.turbo);
-        ui.hint(card, "Турбо отключает анимации, тени и размытие. Для совсем слабых телефонов.");
+        ui.chips(card, new String[]{"Мягкие", "Упругие", "Быстрые"}, c.motion, n -> num("motion", n));
+
+        turbo(body, c);
 
         card = ui.card(body);
-        ui.section(card, "Сетка рабочего стола");
-        step(card, "Столбцы", "cols", c.cols, 3, 7);
-        step(card, "Строки", "rows", c.rows, 4, 9);
-        step(card, "Иконок внизу", "dock", c.dock, 3, 7);
-        bar(card, "Отступ от края", "side", c.side, 0, 40, " dp");
-        label(card, "Виджеты по полклетки");
-        yes(card, "half", c.half);
-        ui.hint(card, "Виджет может занять полторы строки, а не только одну или две.");
+        ui.section(card, "Фон меню приложений");
+        ui.chips(card, new String[]{"Размытие", "Цвет", "Сплошной"}, c.back, n -> num("back", n));
+        if (!(Build.VERSION.SDK_INT >= 31 && getWindowManager().isCrossWindowBlurEnabled())) ui.hint(card, "Размытие на этом телефоне отключено системой, вместо него будет цвет.");
+        space(card);
+        ui.toggle(card, "Частые приложения сверху", null, c.often, n -> yes("often", n));
+        ui.toggle(card, "Буквы сбоку", "Быстрый переход по алфавиту", c.letters, n -> yes("letters", n));
+        ui.link(card, "Скрытые приложения", "Под отпечатком или кодом телефона", () -> open(new Intent(this, HiddenActivity.class)));
 
         card = ui.card(body);
-        ui.section(card, "Иконки");
-        bar(card, "Размер", "icon", c.icon, 60, 130, "%");
-        label(card, "Форма");
-        ui.chips(card, new String[]{"Круг", "Квадрат", "Печенька"}, c.shape, n -> set("shape", n));
-        label(card, "Тематические, в цвет обоев");
-        yes(card, "themed", c.themed);
-        label(card, "Тематические в меню приложений");
-        yes(card, "themedMenu", c.themedMenu);
-        ui.hint(card, "Странная иконка? Задержи на ней палец и выбери «Настроить иконку».");
-        label(card, "Подписи");
-        yes(card, "labels", c.labels);
-        if (c.labels) bar(card, "Размер подписи", "text", c.text, 10, 17, "");
-
-        card = ui.card(body);
-        ui.section(card, "Меню приложений");
-        step(card, "Столбцы в меню", "drawerCols", c.drawerCols, 3, 7);
-        label(card, "Фон");
-        ui.chips(card, new String[]{"Размытие", "Цвет", "Сплошной"}, c.back, n -> set("back", n));
-        boolean can = android.os.Build.VERSION.SDK_INT >= 31 && getWindowManager().isCrossWindowBlurEnabled();
-        if (!can) ui.hint(card, "На этом телефоне размытие отключено системой, вместо него будет цвет.");
-        label(card, "Частые приложения сверху");
-        yes(card, "often", c.often);
-        label(card, "Буквы сбоку");
-        yes(card, "letters", c.letters);
-        card.addView(ui.button("Скрытые приложения", false, v -> open(new Intent(this, HiddenActivity.class))), Ui.gap(ui.px(16)));
-
-        card = ui.card(body);
-        ui.section(card, "Жесты на рабочем столе");
-        label(card, "Свайп вниз открывает шторку");
-        yes(card, "shade", c.shade);
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            label(card, "Двойной тап гасит экран");
-            yes(card, "lock", c.lock);
+        ui.toggle(card, "Карточка под нижним рядом", null, c.card, n -> yes("card", n));
+        ui.toggle(card, "Свайп вниз открывает шторку", null, c.shade, n -> yes("shade", n));
+        if (Build.VERSION.SDK_INT >= 28) {
+            ui.toggle(card, "Двойной тап гасит экран", null, c.lock, n -> {
+                yes("lock", n);
+                again();
+            });
             if (c.lock && !LockService.ready()) {
                 ui.hint(card, "Остался один шаг: включи LauncherYou в специальных возможностях. Он умеет там только гасить экран, содержимое экрана не видит. Если Android пишет «Доступ ограничен», открой страницу приложения, нажми три точки и выбери «Разрешить ограниченные настройки».");
                 card.addView(ui.button("Включить", true, v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), Ui.gap(ui.px(12)));
+                space(card);
             }
         }
-
-        card = ui.card(body);
-        ui.section(card, "Жесты или 3 кнопки");
-        ui.text(card, "Их рисует сам Android, поэтому выбор лежит в его настройках.");
-        card.addView(ui.button("Открыть", false, v -> {
+        ui.link(card, "Жесты или 3 кнопки", "Откроет этот выбор в настройках Android", () -> {
             if (!tried(new Intent("com.android.settings.GESTURE_NAVIGATION_SETTINGS"))) open(new Intent(Settings.ACTION_SETTINGS));
-        }), Ui.gap(ui.px(14)));
+        });
 
         TextView t = ui.hint(body, "Версия " + version() + ", by zatsm1ka");
         t.setTextColor(ui.onPage());
         t.setGravity(Gravity.CENTER_HORIZONTAL);
-        setContentView(outer[0]);
-        scroll.post(() -> scroll.scrollTo(0, y));
+    }
+
+    /** The one card in the main color, as in the plan. */
+    private void turbo(LinearLayout body, Cfg c) {
+        LinearLayout card = ui.row(), words = ui.column();
+        card.setBackground(ui.shape(ui.p.primary, 26));
+        card.setPadding(ui.px(20), ui.px(16), ui.px(18), ui.px(16));
+        words.addView(ui.text("Турбо", 19, ui.p.onPrimary, true));
+        words.addView(ui.text("Без размытия и анимаций, меньше памяти", 14, Art.fade(ui.p.onPrimary, 225), false));
+        words.setPadding(0, 0, ui.px(12), 0);
+        card.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        Ui.Knob k = ui.new Knob(c.turbo, ui.p.onPrimary, ui.p.primary, Ui.blend(ui.p.primary, ui.p.onPrimary, .35f));
+        card.addView(k, new LinearLayout.LayoutParams(ui.px(56), ui.px(34)));
+        card.setContentDescription("Турбо");
+        card.setOnClickListener(v -> yes("turbo", k.flip() ? 1 : 0));
+        body.addView(ui.soft(card), Ui.gap(ui.px(12)));
+    }
+
+    private void icons(LinearLayout body, Cfg c) {
+        ui.head(body, "Иконки");
+        picture = new Sample(true);
+        body.addView(picture, height(190));
+
+        LinearLayout card = ui.card(body);
+        bar(card, "Размер иконок", "icon", c.icon, 60, 130, "%");
+        ui.toggle(card, "Подписи", null, c.labels, n -> yes("labels", n));
+        bar(card, "Размер подписи", "text", c.text, 10, 17, "");
+
+        card = ui.card(body);
+        ui.section(card, "Форма");
+        ui.chips(card, new String[]{"Круг", "Квадрат", "Печенька"}, c.shape, n -> num("shape", n));
+
+        card = ui.card(body);
+        ui.toggle(card, "Тематические иконки", "Один цвет с обоями, как на новых Android", c.themed, n -> yes("themed", n));
+        ui.toggle(card, "То же в меню приложений", null, c.themedMenu, n -> yes("themedMenu", n));
+        ui.hint(card, "Странная иконка? На рабочем столе задержи на ней палец и выбери «Настроить иконку».");
+    }
+
+    private void grid(LinearLayout body, Cfg c) {
+        ui.head(body, "Сетка");
+        LinearLayout tabs = ui.column();
+        ui.chips(tabs, new String[]{"Рабочий стол", "Меню"}, menu ? 1 : 0, n -> {
+            menu = n == 1;
+            again();
+        });
+        body.addView(tabs, Ui.gap(ui.px(8)));
+        picture = new Sample(false);
+        body.addView(picture, height(330));
+
+        LinearLayout card = ui.card(body);
+        if (menu) {
+            step(card, "Столбцы", "drawerCols", c.drawerCols, 3, 7);
+        } else {
+            step(card, "Столбцы", "cols", c.cols, 3, 7);
+            step(card, "Строки", "rows", c.rows, 4, 9);
+            step(card, "Иконок внизу", "dock", c.dock, 3, 7);
+        }
+        bar(card, "Отступ от края", "side", c.side, 0, 40, " dp");
+        if (menu) return;
+        card = ui.card(body);
+        ui.toggle(card, "Виджеты по полклетки", "Встают точнее, без дыр и тесноты", c.half, n -> yes("half", n));
+    }
+
+    private LinearLayout.LayoutParams height(int dp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ui.px(dp));
+        lp.topMargin = ui.px(12);
+        return lp;
+    }
+
+    private void space(LinearLayout to) { to.addView(new View(this), new LinearLayout.LayoutParams(-1, ui.px(8))); }
+
+    // --- Live picture
+
+    /** What the chosen numbers look like: four real icons or a small phone with the grid. */
+    private final class Sample extends View {
+        private final boolean icons;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final List<App> apps = new ArrayList<>();
+        private final List<Drawable> raw = new ArrayList<>();
+        private final List<Bitmap> ready = new ArrayList<>();
+        private String made = "";
+        private Cfg c = Cfg.load(SettingsActivity.this);
+        private Bitmap wall;
+        private final Spring bump = new Spring(.42f, .52f, 1, v -> invalidate());
+
+        Sample(boolean icons) {
+            super(SettingsActivity.this);
+            this.icons = icons;
+            if (!icons) return;
+            Store s = Store.get(SettingsActivity.this);
+            for (Item i : s.items) if (!i.widget && !i.folder && apps.size() < 4 && s.byKey.get(i.key) != null && !apps.contains(s.byKey.get(i.key))) apps.add(s.byKey.get(i.key));
+            for (App a : s.apps) if (apps.size() < 4 && !apps.contains(a) && !a.hidden) apps.add(a);
+            for (App a : apps) raw.add(s.raw(a));
+        }
+
+        void changed(boolean jump) {
+            c = Cfg.load(SettingsActivity.this);
+            if (jump && !c.turbo) {
+                bump.value = .86f;
+                bump.to(1, 0);
+            }
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (getWidth() == 0) return;
+            if (wall == null) {
+                wall = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
+                Preset.wall(new Canvas(wall), getWidth(), getHeight(), ui.p.primaryC, Ui.blend(ui.p.primaryC, ui.p.primary, .28f), ui.p.third);
+            }
+            if (icons) four(canvas);
+            else phone(canvas);
+        }
+
+        private void clipWall(Canvas c, RectF r, float round) {
+            paint.setShader(new android.graphics.BitmapShader(wall, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP));
+            paint.setColor(0xFF000000);
+            c.drawRoundRect(r, round, round, paint);
+            paint.setShader(null);
+        }
+
+        private void four(Canvas canvas) {
+            clipWall(canvas, new RectF(0, 0, getWidth(), getHeight()), ui.px(28));
+            String now = c.shape + " " + c.themed;
+            if (!now.equals(made)) {
+                made = now;
+                ready.clear();
+                for (int i = 0; i < raw.size(); i++) ready.add(Picture.draw(raw.get(i), ui.px(74), c.shape, c.themed ? Fix.THEMED : Fix.OWN, new Fix(), ui.p));
+            }
+            float cell = getWidth() / 4f, s = Math.min(cell * .94f, ui.px(56) * c.icon / 100f) * bump.value, line = c.labels ? ui.px(c.text) * 1.35f + ui.px(6) : 0;
+            for (int i = 0; i < ready.size(); i++) {
+                float x = cell * (i + .5f), y = (getHeight() - line) / 2f;
+                paint.setColor(0xFF000000);
+                canvas.drawBitmap(ready.get(i), null, new RectF(x - s / 2, y - s / 2, x + s / 2, y + s / 2), paint);
+                if (!c.labels) continue;
+                android.text.TextPaint t = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+                t.setTextSize(ui.px(c.text));
+                t.setTextAlign(Paint.Align.CENTER);
+                t.setColor(ui.p.onPrimaryC);
+                canvas.drawText(android.text.TextUtils.ellipsize(apps.get(i).label, t, cell - ui.px(4), android.text.TextUtils.TruncateAt.END).toString(), x, y + ui.px(56) * c.icon / 200f + ui.px(5) + ui.px(c.text), t);
+            }
+        }
+
+        private void block(Canvas canvas, RectF r, boolean main, String text, float size) {
+            paint.setColor(main ? ui.p.primary : ui.p.card);
+            canvas.drawRoundRect(r, ui.px(11), ui.px(11), paint);
+            paint.setColor(main ? ui.p.onPrimary : ui.p.primary);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(size);
+            paint.setFakeBoldText(true);
+            canvas.drawText(text, r.centerX(), r.centerY() + size * .36f, paint);
+        }
+
+        private void phone(Canvas canvas) {
+            float h = getHeight() - ui.px(8), w = h * .52f, x0 = (getWidth() - w) / 2, y0 = ui.px(4);
+            RectF body = new RectF(x0, y0, x0 + w, y0 + h);
+            paint.setColor(ui.p.dark ? 0xFF000000 : ui.p.text);
+            canvas.drawRoundRect(body.left - ui.px(6), body.top - ui.px(4), body.right + ui.px(6), body.bottom + ui.px(4), ui.px(30), ui.px(30), paint);
+            clipWall(canvas, body, ui.px(25));
+            float side = c.side * w / 390f, k = bump.value;
+            paint.setColor(ui.p.card);
+            if (menu) {
+                canvas.drawRoundRect(x0 + ui.px(12), y0 + ui.px(14), x0 + w - ui.px(12), y0 + ui.px(34), ui.px(10), ui.px(10), paint);
+                float uw = (w - 2 * side) / c.drawerCols, uh = uw * 1.16f, s = Math.min(uw * .7f, ui.px(30)) * c.icon / 100f * k;
+                for (float y = y0 + ui.px(44); y + uh < y0 + h - ui.px(6); y += uh) for (int i = 0; i < c.drawerCols; i++) canvas.drawCircle(x0 + side + uw * (i + .5f), y + uh / 2, Math.min(s, uh * .8f) / 2, paint);
+                return;
+            }
+            float low = ui.px(38), top = y0 + ui.px(12), uw = (w - 2 * side) / c.cols, uh = (h - ui.px(24) - low) / c.rows, g = ui.px(3);
+            // two widgets in three rows: one and a half each, or one and two
+            float first = c.half ? 1.5f : 1;
+            block(canvas, new RectF(x0 + side + g, top + g, x0 + w - side - g, top + uh * first - g), false, "17:45", Math.min(ui.px(18), uh * .6f));
+            block(canvas, new RectF(x0 + side + g, top + uh * first + g, x0 + w - side - g, top + uh * 3 - g), true, "64%", Math.min(ui.px(18), uh * .6f));
+            float s = Math.min(uw, uh) * .74f * Math.min(1.25f, c.icon / 100f) * k;
+            paint.setColor(ui.p.card);
+            for (int r = 3; r < c.rows; r++) for (int i = 0; i < c.cols; i++) canvas.drawCircle(x0 + side + uw * (i + .5f), top + uh * (r + .5f), s / 2, paint);
+            float dy = y0 + h - ui.px(8) - low;
+            if (c.card) canvas.drawRoundRect(x0 + ui.px(8), dy, x0 + w - ui.px(8), dy + low - ui.px(4), ui.px(14), ui.px(14), paint);
+            float dw = (w - ui.px(24)) / c.dock, ds = Math.min(dw * .76f, ui.px(24)) * k;
+            for (int i = 0; i < c.dock; i++) {
+                paint.setColor(c.card ? ui.p.primaryC : ui.p.card);
+                canvas.drawCircle(x0 + ui.px(12) + dw * (i + .5f), dy + low / 2 - ui.px(2), ds / 2, paint);
+            }
+        }
+    }
+
+    // --- Parts
+
+    private void num(String key, int v) {
+        prefs.edit().putInt(key, v).apply();
+        if (picture != null) picture.changed(true);
+    }
+
+    private void yes(String key, int on) {
+        prefs.edit().putBoolean(key, on == 1).apply();
+        if (picture != null) picture.changed(true);
+    }
+
+    private void step(LinearLayout to, String name, String key, int start, int min, int max) {
+        LinearLayout r = ui.row();
+        r.setPadding(0, ui.px(4), 0, ui.px(4));
+        r.addView(ui.text(name, 16.5f, ui.p.text, false), new LinearLayout.LayoutParams(0, -2, 1));
+        final int[] now = {start};
+        TextView n = ui.text(String.valueOf(start), 20, ui.p.primary, true);
+        n.setGravity(Gravity.CENTER);
+        final Spring roll = new Spring(.34f, .6f, 0, v -> {
+            n.setTranslationY(v * ui.px(16));
+            n.setAlpha(Math.max(0, 1 - Math.abs(v) * .9f));
+        });
+        TextView[] both = new TextView[2];
+        for (int i = 0; i < 2; i++) {
+            final int add = i == 0 ? -1 : 1;
+            both[i] = ui.button(i == 0 ? "−" : "+", false, v -> {
+                if (now[0] + add < min || now[0] + add > max) return;
+                now[0] += add;
+                n.setText(String.valueOf(now[0]));
+                if (!Cfg.load(this).turbo) {
+                    // the new number rolls in from the side it comes from
+                    roll.value = add;
+                    roll.to(0, 0);
+                }
+                num(key, now[0]);
+            });
+            both[i].setContentDescription(name + (i == 0 ? ": меньше" : ": больше"));
+            both[i].setPadding(0, ui.px(10), 0, ui.px(10));
+        }
+        r.addView(both[0], new LinearLayout.LayoutParams(ui.px(52), ui.px(48)));
+        r.addView(n, new LinearLayout.LayoutParams(ui.px(48), -2));
+        r.addView(both[1], new LinearLayout.LayoutParams(ui.px(52), ui.px(48)));
+        to.addView(r);
+    }
+
+    private void bar(LinearLayout to, String name, String key, int now, int min, int max, String unit) {
+        LinearLayout r = ui.row();
+        r.setPadding(0, ui.px(12), 0, 0);
+        r.addView(ui.text(name, 16.5f, ui.p.text, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView value = ui.text(now + unit, 16, ui.p.primary, true);
+        r.addView(value);
+        to.addView(r);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max - min);
+        bar.setProgress(now - min);
+        bar.setContentDescription(name);
+        bar.getProgressDrawable().setTint(ui.p.primary);
+        bar.getThumb().setTint(ui.p.primary);
+        bar.setPadding(ui.px(12), ui.px(14), ui.px(12), ui.px(14));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar b, int n, boolean user) {
+                value.setText(n + min + unit);
+                if (!user) return;
+                prefs.edit().putInt(key, n + min).apply();
+                if (picture != null) picture.changed(false);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar b) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar b) {}
+        });
+        to.addView(bar);
     }
 
     private String version() {
@@ -155,67 +469,5 @@ public final class SettingsActivity extends Activity {
 
     private void open(Intent i) {
         if (!tried(i)) Toast.makeText(this, "На этом телефоне это не открылось", Toast.LENGTH_LONG).show();
-    }
-
-    private void set(String key, int v) {
-        prefs.edit().putInt(key, v).apply();
-        again();
-    }
-
-    private void label(LinearLayout to, String s) {
-        TextView t = ui.text(s, 16, ui.p.text, false);
-        t.setPadding(0, ui.px(14), 0, ui.px(8));
-        to.addView(t);
-    }
-
-    private void yes(LinearLayout to, String key, boolean on) {
-        ui.chips(to, new String[]{"Выключено", "Включено"}, on ? 1 : 0, n -> {
-            prefs.edit().putBoolean(key, n == 1).apply();
-            again();
-        });
-    }
-
-    private void step(LinearLayout to, String name, String key, int now, int min, int max) {
-        LinearLayout r = ui.row();
-        r.setPadding(0, ui.px(4), 0, ui.px(4));
-        r.addView(ui.text(name, 16, ui.p.text, false), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView less = ui.button("−", false, v -> { if (now > min) set(key, now - 1); });
-        less.setContentDescription(name + ": меньше");
-        TextView more = ui.button("+", false, v -> { if (now < max) set(key, now + 1); });
-        more.setContentDescription(name + ": больше");
-        TextView n = ui.text(String.valueOf(now), 20, ui.p.primary, true);
-        n.setGravity(Gravity.CENTER);
-        for (TextView t : new TextView[]{less, more}) t.setPadding(0, ui.px(10), 0, ui.px(10));
-        r.addView(less, new LinearLayout.LayoutParams(ui.px(52), ui.px(48)));
-        r.addView(n, new LinearLayout.LayoutParams(ui.px(48), -2));
-        r.addView(more, new LinearLayout.LayoutParams(ui.px(52), ui.px(48)));
-        to.addView(r);
-    }
-
-    private void bar(LinearLayout to, String name, String key, int now, int min, int max, String unit) {
-        LinearLayout r = ui.row();
-        r.setPadding(0, ui.px(14), 0, 0);
-        r.addView(ui.text(name, 16, ui.p.text, false), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView value = ui.text(now + unit, 16, ui.p.primary, true);
-        r.addView(value);
-        to.addView(r);
-        SeekBar bar = new SeekBar(this);
-        bar.setMax(max - min);
-        bar.setProgress(now - min);
-        bar.setContentDescription(name);
-        bar.getProgressDrawable().setTint(ui.p.primary);
-        bar.getThumb().setTint(ui.p.primary);
-        bar.setPadding(ui.px(12), ui.px(14), ui.px(12), ui.px(14));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar b, int n, boolean user) { value.setText(n + min + unit); }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar b) {}
-
-            @Override
-            public void onStopTrackingTouch(SeekBar b) { prefs.edit().putInt(key, b.getProgress() + min).apply(); }
-        });
-        to.addView(bar);
     }
 }

@@ -44,7 +44,7 @@ public final class HiddenActivity extends Activity {
         Ui ui = new Ui(this);
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(true, outer);
-        body.addView(ui.title("Скрытые приложения"));
+        ui.head(body, "Скрытые приложения");
         int n = 0;
         for (App a : Store.get(this).apps) {
             if (!Fix.load(this, a.key).hidden) continue;
@@ -80,5 +80,6 @@ public final class HiddenActivity extends Activity {
             body.addView(t);
         }
         setContentView(outer[0]);
+        ui.enter(body);
     }
 }

@@ -32,6 +32,40 @@ final class Ui {
 
     int px(float v) { return Math.round(v * dp); }
 
+    private Cfg cfg() { return Cfg.load(a); }
+
+    /** Gives way under the finger and springs back. */
+    <T extends View> T soft(final T v) {
+        if (cfg().turbo) return v;
+        final Spring s = new Spring(.30f, .55f, 1, k -> {
+            v.setScaleX(k);
+            v.setScaleY(k);
+        });
+        v.setOnTouchListener((x, e) -> {
+            int n = e.getActionMasked();
+            if (n == android.view.MotionEvent.ACTION_DOWN) s.to(.95f, 0);
+            else if (n == android.view.MotionEvent.ACTION_UP || n == android.view.MotionEvent.ACTION_CANCEL) s.to(1, 0);
+            return false;
+        });
+        return v;
+    }
+
+    /** The cards of a new screen come up one after another. */
+    void enter(final ViewGroup body) {
+        if (cfg().turbo) return;
+        final int n = Math.min(9, body.getChildCount());
+        for (int i = 0; i < n; i++) body.getChildAt(i).setAlpha(0);
+        final Spring s = new Spring(.62f, .86f, 0, v -> {
+            for (int i = 0; i < n && i < body.getChildCount(); i++) {
+                View c = body.getChildAt(i);
+                float f = v == 1 ? 1 : v * (1 + .13f * i) - .13f * i;
+                c.setTranslationY((1 - Math.max(0, f)) * px(56 + 8 * i));
+                c.setAlpha(Math.max(0, Math.min(1, f * 1.8f)));
+            }
+        });
+        s.to(1, 0);
+    }
+
     /** Page behind the cards: a step darker than the cards, so they are always visible. */
     int page() {
         double[] l = Tone.lch(p.card);
@@ -137,7 +171,7 @@ final class Ui {
         t.setMinHeight(px(48));
         t.setBackground(touch(main ? p.primary : p.second, 26, on));
         t.setOnClickListener(click);
-        return t;
+        return soft(t);
     }
 
     TextView chip(String s, boolean on, View.OnClickListener click) {
@@ -152,18 +186,148 @@ final class Ui {
         return t;
     }
 
-    /** Equal chips in one line. */
+    /** Names in one line; the mark slides to the chosen one. */
     void chips(LinearLayout to, String[] names, int selected, final Pick pick) {
-        LinearLayout r = row();
+        final LinearLayout row = new Choice(names.length, selected);
         for (int i = 0; i < names.length; i++) {
             final int n = i;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
-            if (i > 0) lp.leftMargin = px(8);
-            r.addView(chip(names[i], i == selected, new View.OnClickListener() {
-                @Override
-                public void onClick(View v) { pick.pick(n); }
-            }), lp);
+            TextView t = text(names[i], 14.5f, i == selected ? p.onPrimary : p.text, true);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(px(4), px(10), px(4), px(10));
+            t.setMinHeight(px(48));
+            t.setSelected(i == selected);
+            t.setOnClickListener(v -> {
+                if (((Choice) row).choose(n)) pick.pick(n);
+            });
+            row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         }
+        to.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private final class Choice extends LinearLayout {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int count;
+        private final Spring mark;
+        private int now;
+
+        Choice(int count, int selected) {
+            super(a);
+            this.count = count;
+            now = selected;
+            setWillNotDraw(false);
+            mark = new Spring(.36f, .74f, selected, v -> invalidate());
+        }
+
+        boolean choose(int n) {
+            if (n == now) return false;
+            ((TextView) getChildAt(now)).setTextColor(p.text);
+            getChildAt(now).setSelected(false);
+            now = n;
+            ((TextView) getChildAt(n)).setTextColor(p.onPrimary);
+            getChildAt(n).setSelected(true);
+            if (cfg().turbo) mark.set(n);
+            else mark.to(n, 0);
+            return true;
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float h = getHeight(), w = getWidth() / (float) count, r = h / 2;
+            paint.setColor(p.card2);
+            c.drawRoundRect(0, 0, getWidth(), h, r, r, paint);
+            // stretched while it moves, like a drop
+            float x = mark.value * w, more = mark.running() ? Math.min(w * .22f, Math.abs(mark.target() - mark.value) * w * .3f) : 0, in = px(3);
+            paint.setColor(p.primary);
+            c.drawRoundRect(Math.max(in, x + in - more), in, Math.min(getWidth() - in, x + w - in + more), h - in, r, r, paint);
+        }
+    }
+
+    /** A line with a switch. The whole line is the button. */
+    void toggle(LinearLayout to, String name, String about, boolean on, final Pick pick) {
+        final LinearLayout r = row();
+        r.setMinimumHeight(px(58));
+        LinearLayout words = column();
+        words.addView(text(name, 16.5f, p.text, false));
+        if (about != null) words.addView(text(about, 13.5f, p.text2, false));
+        words.setPadding(0, px(6), px(12), px(6));
+        r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        final Knob k = new Knob(on, p.primary, p.onPrimary, p.dark ? p.card2 : Tone.of(82, 9, Tone.lch(p.primary)[2]));
+        r.addView(k, new LinearLayout.LayoutParams(px(56), px(34)));
+        r.setContentDescription(name + (on ? ": включено" : ": выключено"));
+        r.setOnClickListener(v -> {
+            boolean now = k.flip();
+            r.setContentDescription(name + (now ? ": включено" : ": выключено"));
+            pick.pick(now ? 1 : 0);
+        });
+        to.addView(r, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    final class Knob extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int yes, mark, no;
+        private final Spring pos;
+        private boolean on;
+
+        Knob(boolean on, int yes, int mark, int no) {
+            super(a);
+            this.on = on;
+            this.yes = yes;
+            this.mark = mark;
+            this.no = no;
+            pos = new Spring(.34f, .68f, on ? 1 : 0, v -> invalidate());
+        }
+
+        boolean flip() {
+            on = !on;
+            if (cfg().turbo) pos.set(on ? 1 : 0);
+            else pos.to(on ? 1 : 0, 0);
+            return on;
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float v = pos.value, k = Math.max(0, Math.min(1, v)), h = getHeight(), w = getWidth(), r = h / 2;
+            paint.setColor(blend(no, yes, k));
+            c.drawRoundRect(0, 0, w, h, r, r, paint);
+            float small = h * .29f + h * .08f * k, move = pos.running() ? Math.min(px(7), Math.abs(pos.target() - v) * px(16)) : 0;
+            float x = r + (w - h) * v;
+            paint.setColor(blend(0xFFFFFFFF, mark, k));
+            c.drawRoundRect(Math.max(px(3), x - small - move), h / 2 - small, Math.min(w - px(3), x + small + move), h / 2 + small, small, small, paint);
+        }
+    }
+
+    static int blend(int a, int b, float t) {
+        int out = 0;
+        for (int s = 24; s >= 0; s -= 8) out |= Math.round((a >>> s & 255) * (1 - t) + (b >>> s & 255) * t) << s;
+        return out;
+    }
+
+    /** A line that leads to another screen. */
+    void link(LinearLayout to, String name, String about, final Runnable go) {
+        LinearLayout r = row(), words = column();
+        r.setMinimumHeight(px(62));
+        words.addView(text(name, 17, p.text, false));
+        words.addView(text(about, 13.5f, p.text2, false));
+        r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(new IconView(a, Art.GO, p.primary), new LinearLayout.LayoutParams(px(26), px(26)));
+        r.setContentDescription(name);
+        r.setOnClickListener(v -> go.run());
+        to.addView(soft(r), new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** Title with a round back button. */
+    void head(LinearLayout to, String s) {
+        LinearLayout r = row();
+        r.setPadding(0, px(12), 0, px(4));
+        IconView back = new IconView(a, Art.BACK, p.text);
+        back.setBackground(shape(p.card, 24));
+        back.setPadding(px(12), px(12), px(12), px(12));
+        back.setContentDescription("Назад");
+        back.setOnClickListener(v -> a.onBackPressed());
+        r.addView(soft(back), new LinearLayout.LayoutParams(px(48), px(48)));
+        TextView t = text(s, 26, onPage(), true);
+        t.setPadding(px(14), 0, 0, 0);
+        r.addView(t);
         to.addView(r);
     }
 
@@ -204,7 +368,7 @@ final class Ui {
 
         @Override
         protected void onDraw(Canvas c) {
-            float s = Math.min(getWidth(), getHeight());
+            float s = Math.min(getWidth(), getHeight()) - 2 * getPaddingLeft();
             Art.icon(c, paint, icon, (getWidth() - s) / 2, (getHeight() - s) / 2, s, color);
         }
     }
