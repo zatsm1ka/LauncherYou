@@ -326,6 +326,8 @@ final class Store {
             apps = list;
             byKey = map;
             complete |= all;
+            // pictures go to the graphics memory now, not in the first frame of the drawer
+            for (App a : list) if (a.icon != null) a.icon.prepareToDraw();
             if (all) seed();
             if (listener != null) listener.onApps(all);
         });

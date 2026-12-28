@@ -39,6 +39,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
     private String state = "";
     /** The widget that is being added, over the system dialogs. */
     private int pending = -1;
+    private int bottom;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -70,8 +71,10 @@ public final class HomeActivity extends Activity implements Store.Listener {
         }
         home = new HomeView(this, cfg);
         home.setOnApplyWindowInsetsListener((v, in) -> {
-            // the stable one: the keyboard must not move the screen under the drawer
-            home.insets(in.getSystemWindowInsetTop(), in.getStableInsetBottom());
+            int low = in.getSystemWindowInsetBottom();
+            // this much is the keyboard: it must not move the screen under the drawer
+            if (low < 120 * getResources().getDisplayMetrics().density) bottom = low;
+            home.insets(in.getSystemWindowInsetTop(), bottom);
             return in;
         });
         setContentView(home);

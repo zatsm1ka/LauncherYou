@@ -349,9 +349,13 @@ final class HomeView extends FrameLayout {
                 speed.computeCurrentVelocity(1000);
                 float vx = speed.getXVelocity(), vy = speed.getYVelocity();
                 if (mode == PAGES) {
-                    goTo(Math.abs(vx) > fling ? vx < 0 ? (int) Math.floor(at) + 1 : (int) Math.ceil(at) - 1 : Math.round(at));
+                    // a slow phone loses the speed of the finger, so the way it went counts too
+                    float went = at - fromAt;
+                    int way = Math.abs(vx) > fling ? vx < 0 ? 1 : -1 : Math.abs(went) > .15f ? went > 0 ? 1 : -1 : 0;
+                    goTo(way > 0 ? (int) Math.floor(at) + 1 : way < 0 ? (int) Math.ceil(at) - 1 : Math.round(at));
                 } else if (mode == DRAWER) {
-                    openDrawer(Math.abs(vy) > fling ? vy < 0 : drawer.open > .5f);
+                    float moved = drawer.open - fromOpen;
+                    openDrawer(Math.abs(vy) > fling ? vy < 0 : Math.abs(moved) > .08f ? moved > 0 : fromOpen > .5f);
                 }
                 mode = NONE;
                 break;
