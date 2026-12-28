@@ -34,12 +34,7 @@ final class MenuView extends FrameLayout {
         card.setScaleX(.35f + .65f * v);
         card.setScaleY(.35f + .65f * v);
         card.setAlpha(Math.max(0, Math.min(1, v * 2)));
-        // the lines come one after another
-        for (int i = 0; i < card.getChildCount(); i++) {
-            float f = Math.max(0, Math.min(1, v * (1.6f + .25f * i) - .6f - .25f * i));
-            card.getChildAt(i).setAlpha(f);
-            card.getChildAt(i).setTranslationX((1 - f) * ui.px(14));
-        }
+        HomeView.fast(card, v != 1);
     }
 
     boolean leaving() { return leaving; }

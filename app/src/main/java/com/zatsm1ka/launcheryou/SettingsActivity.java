@@ -216,6 +216,9 @@ public final class SettingsActivity extends Activity {
         card = ui.card(body);
         ui.toggle(card, "Тематические иконки", "Один цвет с обоями, как на новых Android", c.themed, n -> yes("themed", n));
         ui.toggle(card, "То же в меню приложений", null, c.themedMenu, n -> yes("themedMenu", n));
+        space(card);
+        ui.section(card, "Их цвет");
+        card.addView(new Colors(c.hue), new LinearLayout.LayoutParams(-1, ui.px(176)));
         ui.hint(card, "Странная иконка? На рабочем столе задержи на ней палец и выбери «Настроить иконку».");
     }
 
@@ -305,11 +308,11 @@ public final class SettingsActivity extends Activity {
 
         private void four(Canvas canvas) {
             clipWall(canvas, new RectF(0, 0, getWidth(), getHeight()), ui.px(28));
-            String now = c.shape + " " + c.themed;
+            String now = c.shape + " " + c.themed + " " + c.hue;
             if (!now.equals(made)) {
                 made = now;
                 ready.clear();
-                for (int i = 0; i < raw.size(); i++) ready.add(Picture.draw(raw.get(i), ui.px(74), c.shape, c.themed ? Fix.THEMED : Fix.OWN, new Fix(), ui.p));
+                for (int i = 0; i < raw.size(); i++) ready.add(Picture.draw(raw.get(i), ui.px(74), c.shape, c.themed ? Fix.THEMED : Fix.OWN, new Fix(), Look.icons(SettingsActivity.this, c)));
             }
             float cell = getWidth() / 4f, s = Math.min(cell * .94f, ui.px(56) * c.icon / 100f) * bump.value, line = c.labels ? ui.px(c.text) * 1.35f + ui.px(6) : 0;
             for (int i = 0; i < ready.size(); i++) {
@@ -364,6 +367,88 @@ public final class SettingsActivity extends Activity {
                 paint.setColor(c.card ? ui.p.primaryC : ui.p.card);
                 canvas.drawCircle(x0 + ui.px(12) + dw * (i + .5f), dy + low / 2 - ui.px(2), ds / 2, paint);
             }
+        }
+    }
+
+    /** Ready colors and a strip with all of them. */
+    private final class Colors extends View {
+        private final int[] ready = {-1, 360, 25, 55, 85, 130, 165, 210, 250, 285, 315, 350};
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int hue;
+        private boolean strip;
+
+        Colors(int hue) {
+            super(SettingsActivity.this);
+            this.hue = hue;
+            setContentDescription("Цвет тематических иконок");
+        }
+
+        private float r() { return Math.min(getWidth() / 6f, ui.px(56)) * .40f; }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth() / 6f, row = ui.px(56), r = r();
+            for (int i = 0; i < ready.length; i++) {
+                float x = w * (i % 6 + .5f), y = row * (i / 6 + .5f);
+                Pal sys = ui.p;
+                int[] two = ready[i] < 0 ? new int[]{sys.card2, sys.primary} : Look.tint(ready[i], sys.dark);
+                if (hue == ready[i]) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(ui.px(2.5f));
+                    paint.setColor(ui.p.primary);
+                    c.drawCircle(x, y, r + ui.px(4), paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+                paint.setColor(two[1]);
+                c.drawCircle(x, y, r, paint);
+                paint.setColor(two[0]);
+                if (ready[i] >= 0) {
+                    c.drawArc(x - r, y - r, x + r, y + r, 90, 180, true, paint);
+                } else {
+                    paint.setTextAlign(Paint.Align.CENTER);
+                    paint.setTextSize(r);
+                    paint.setFakeBoldText(true);
+                    c.drawText("A", x, y + r * .36f, paint);
+                }
+            }
+            float top = row * 2 + ui.px(20), h = ui.px(24), in = ui.px(12), all = getWidth() - 2 * in;
+            int n = 72;
+            int[] colors = new int[n + 1];
+            for (int i = 0; i <= n; i++) colors[i] = Tone.of(60, 60, Math.toRadians(359.0 * i / n));
+            paint.setColor(0xFF000000);
+            paint.setShader(new android.graphics.LinearGradient(in, 0, in + all, 0, colors, null, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRoundRect(in, top, in + all, top + h, h / 2, h / 2, paint);
+            paint.setShader(null);
+            if (hue < 0 || hue > 359) return;
+            float x = in + all * hue / 359f;
+            paint.setColor(ui.p.card);
+            c.drawCircle(x, top + h / 2, ui.px(17), paint);
+            paint.setColor(Tone.of(60, 60, Math.toRadians(hue)));
+            c.drawCircle(x, top + h / 2, ui.px(13), paint);
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            float row = ui.px(56);
+            int n = e.getActionMasked();
+            if (n == android.view.MotionEvent.ACTION_DOWN) {
+                strip = e.getY() > row * 2;
+                if (strip) getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            if (strip) {
+                float in = ui.px(12);
+                set(Math.round(359 * Math.max(0, Math.min(1, (e.getX() - in) / (getWidth() - 2 * in)))), n == android.view.MotionEvent.ACTION_UP);
+            } else if (n == android.view.MotionEvent.ACTION_UP) {
+                int i = Math.min(5, Math.max(0, (int) (e.getX() / (getWidth() / 6f)))) + 6 * Math.min(1, Math.max(0, (int) (e.getY() / row)));
+                set(ready[i], true);
+            }
+            return true;
+        }
+
+        private void set(int to, boolean done) {
+            hue = to;
+            invalidate();
+            if (done) num("hue", to);
         }
     }
 

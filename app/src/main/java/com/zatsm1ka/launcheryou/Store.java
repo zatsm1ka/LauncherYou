@@ -262,8 +262,8 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "3-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
-                + (cfg.themed || cfg.themedMenu || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.pal(c).primary) : "");
+        String now = "5-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
+                + (cfg.themed || cfg.themedMenu || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;
         stamps.clear();
@@ -282,7 +282,7 @@ final class Store {
         prepare();
         Cfg cfg = Cfg.load(c);
         int size = cfg.iconPx(c);
-        Pal pal = Look.pal(c);
+        Pal pal = Look.icons(c, cfg);
         HashMap<String, App> map = new HashMap<>();
         StringBuilder text = new StringBuilder();
         boolean fresh = !scanned;

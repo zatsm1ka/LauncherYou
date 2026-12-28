@@ -74,42 +74,35 @@ final class Picture {
             layer(c, mono, size, fix.scale / 100f, fix.up);
             return b;
         }
-        int[] mask;
-        int cx = size / 2, cy = size / 2;
-        float k = fix.scale / 100f;
-        if (d instanceof AdaptiveIconDrawable) {
+        // drawn twice as large: the edges of the sign come out soft
+        int n = size * 2;
+        boolean layer = d instanceof AdaptiveIconDrawable;
+        Bitmap full = blank(n), front = layer ? blank(n) : full;
+        Canvas one = new Canvas(full);
+        if (layer) {
             AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
-            Bitmap back = blank(size), full = blank(size);
-            Canvas c1 = new Canvas(back), c2 = new Canvas(full);
-            c1.drawColor(0xFFFFFFFF);
-            c2.drawColor(0xFFFFFFFF);
-            layer(c1, a.getBackground(), size, 1, 0);
-            layer(c2, a.getBackground(), size, 1, 0);
-            layer(c2, a.getForeground(), size, 1, 0);
-            mask = Mono.layers(pixels(full), pixels(back));
-            back.recycle();
-            full.recycle();
+            one.drawColor(0xFFFFFFFF);
+            layer(one, a.getBackground(), n, 1, 0);
+            layer(one, a.getForeground(), n, 1, 0);
+            layer(new Canvas(front), a.getForeground(), n, 1, 0);
         } else {
-            Bitmap one = blank(size);
-            d.setBounds(0, 0, size, size);
-            d.draw(new Canvas(one));
-            int[] px = pixels(one);
-            one.recycle();
-            mask = Mono.flat(px, size);
-            int[] box = box(px, size);
-            if (box != null) {
-                boolean filled = box[4] > .72 * (box[2] - box[0] + 1) * (box[3] - box[1] + 1);
-                k *= size * (filled ? .92f : .56f) / Math.max(1, Math.max(box[2] - box[0], box[3] - box[1]));
-                cx = (box[0] + box[2]) / 2;
-                cy = (box[1] + box[3]) / 2;
-            }
+            d.setBounds(0, 0, n, n);
+            d.draw(one);
         }
-        int[] px = new int[mask.length];
-        for (int i = 0; i < px.length; i++) px[i] = mask[i] << 24 | glyph & 0xFFFFFF;
-        Bitmap g = Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888);
+        int[] px = pixels(full), mine = layer ? pixels(front) : px.clone();
+        full.recycle();
+        front.recycle();
+        for (int i = 0; i < mine.length; i++) mine[i] >>>= 24;
+        boolean[] sign = Mono.sign(px, mine, n, layer);
+        for (int i = 0; i < px.length; i++) px[i] = sign[i] ? glyph | 0xFF000000 : glyph & 0xFFFFFF;
+        int[] box = box(px, n);
+        if (box == null) return b;
+        // all signs get the same size on the plate
+        float k = size * .54f / Math.max(box[2] - box[0] + 1, box[3] - box[1] + 1) * fix.scale / 100f;
+        Bitmap g = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
         c.translate(size / 2f, size / 2f - fix.up * size / 100f);
         c.scale(k, k);
-        c.translate(-cx, -cy);
+        c.translate(-(box[0] + box[2] + 1) / 2f, -(box[1] + box[3] + 1) / 2f);
         c.drawBitmap(g, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
         g.recycle();
         return b;

@@ -41,7 +41,7 @@ public final class FixActivity extends Activity {
     private Bitmap picture(Fix f) {
         Cfg c = Cfg.load(this);
         int kind = f.kind == Fix.SAME ? c.themed ? Fix.THEMED : Fix.OWN : f.kind;
-        return Picture.draw(raw, ui.px(104), c.shape, kind, f, ui.p);
+        return Picture.draw(raw, ui.px(104), c.shape, kind, f, Look.icons(this, c));
     }
 
     private void show(int y) {

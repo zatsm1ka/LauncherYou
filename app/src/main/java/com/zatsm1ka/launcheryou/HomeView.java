@@ -38,8 +38,8 @@ final class HomeView extends FrameLayout {
 
     /** Page number, with a fraction while scrolling. */
     private float at;
-    /** Pages, the drawer, icons on the way to new places, everything coming back from an app. */
-    private final Spring paging, sheet, shuffle, arrival;
+    /** Pages, the drawer, icons on the way to new places, the whole screen behind an app. */
+    private final Spring paging, sheet, shuffle, zoom;
     private final List<View> movers = new ArrayList<>();
     private final List<float[]> ways = new ArrayList<>();
     private Item landed;
@@ -91,7 +91,7 @@ final class HomeView extends FrameLayout {
         paging = cfg.spring(0, this::move);
         sheet = cfg.spring(0, this::open);
         shuffle = cfg.spring(0, this::shuffled);
-        arrival = new Spring(cfg.swing() * 1.25f, Math.min(1, cfg.damping() + .02f), 1, this::arrived);
+        zoom = new Spring(.46f, .62f, 1, k -> depth());
         lift = new Spring(.3f, .6f, 1, k -> over.invalidate());
     }
 
@@ -111,12 +111,17 @@ final class HomeView extends FrameLayout {
         if (this.top == top && this.bottom == bottom && getChildCount() > 0) return;
         this.top = top;
         this.bottom = bottom;
+        whole = true;
         drawer.insets(top, bottom);
         build();
     }
 
     // --- Views
 
+    /** The pages themselves have to be made again. */
+    private boolean whole = true;
+
+    /** Brings the views in line with the list. Everything that stays keeps its view: this is cheap and nothing blinks. */
     void build() {
         HashMap<Item, float[]> before = places();
         shuffle.stop();
@@ -125,6 +130,54 @@ final class HomeView extends FrameLayout {
         Grid.closeDock(store.items);
         cancelDrag();
         closeResize();
+        int n = Math.min(Grid.MAX_PAGES, Grid.pages(store.items));
+        whole |= dock == null || pages.size() != n;
+        HashMap<Item, View> had = new HashMap<>();
+        if (dock != null) had(dock, had);
+        for (PageView p : pages) had(p, had);
+        if (whole) frame(n);
+        whole = false;
+        for (Item i : store.items) {
+            PageView p = i.page == Item.DOCK ? dock : i.page < pages.size() ? pages.get(i.page) : null;
+            if (p == null) continue;
+            View v = had.get(i);
+            // names are drawn on the pages only, so an icon that came to the dock or left it is made again
+            if (v == null || !(v instanceof Cell) && !i.widget || v instanceof Cell && ((Cell) v).dock != (p == dock)) {
+                v = view(i);
+            } else {
+                v.setTranslationX(0);
+                v.setTranslationY(0);
+                v.setScaleX(1);
+                v.setScaleY(1);
+                v.setAlpha(1);
+                v.setVisibility(VISIBLE);
+                if (v instanceof Cell) show((Cell) v, i);
+            }
+            if (v.getParent() == p) continue;
+            if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
+            p.addView(v);
+        }
+        dock.requestLayout();
+        for (PageView p : pages) p.requestLayout();
+        paging.stop();
+        move(Math.max(0, Math.min(at, n - 1)));
+        paging.value = at;
+        depth();
+        if (!cfg.turbo && !before.isEmpty()) travel(before);
+        landed = null;
+    }
+
+    /** Collects the views of a page and takes away those that are not on it any more. */
+    private void had(PageView p, HashMap<Item, View> to) {
+        for (int i = p.getChildCount() - 1; i >= 0; i--) {
+            View v = p.getChildAt(i);
+            Item it = (Item) v.getTag();
+            if (!store.items.contains(it)) p.removeViewAt(i);
+            else to.put(it, v);
+        }
+    }
+
+    private void frame(int n) {
         for (PageView p : pages) p.removeAllViews();
         if (dock != null) dock.removeAllViews();
         pages.clear();
@@ -134,6 +187,7 @@ final class HomeView extends FrameLayout {
             addView(drawer, new LayoutParams(-1, -1));
             // above the drawer: an icon taken from it stays visible while the sheet goes down
             addView(over, new LayoutParams(-1, -1));
+            drawer.fill();
         }
         int h = dockHeight(), dots = px(22);
         LayoutParams lp = new LayoutParams(-1, -1);
@@ -145,19 +199,7 @@ final class HomeView extends FrameLayout {
         LayoutParams d = new LayoutParams(-1, h, android.view.Gravity.BOTTOM);
         d.bottomMargin = bottom + (cfg.card ? px(8) : 0);
         addView(dock, 1, d);
-        int n = Math.min(Grid.MAX_PAGES, Grid.pages(store.items));
         for (int i = 0; i < n; i++) addPage();
-        for (Item i : store.items) {
-            PageView p = i.page == Item.DOCK ? dock : i.page < pages.size() ? pages.get(i.page) : null;
-            if (p != null) p.addView(view(i));
-        }
-        paging.stop();
-        move(Math.max(0, Math.min(at, n - 1)));
-        paging.value = at;
-        depth();
-        drawer.fill();
-        if (!cfg.turbo && !before.isEmpty()) travel(before);
-        landed = null;
     }
 
     private HashMap<Item, float[]> places() {
@@ -230,6 +272,7 @@ final class HomeView extends FrameLayout {
             v = a.widget(i);
         } else {
             Cell c = new Cell(a, cfg, i.page != Item.DOCK, name, true, false, Art.fade(ui.p.card, 215));
+            c.dock = i.page == Item.DOCK;
             show(c, i);
             c.setOnClickListener(x -> {
                 App app = store.byKey.get(i.key);
@@ -298,6 +341,7 @@ final class HomeView extends FrameLayout {
                 p.setScaleX(1 - .10f * off);
                 p.setScaleY(1 - .10f * off);
                 p.setAlpha(1 - .55f * off);
+                fast(p, off > 0 && off < 1);
             }
             int now = Math.abs(x) < w || w == 0 ? VISIBLE : INVISIBLE;
             if (p.getVisibility() != now) p.setVisibility(now);
@@ -320,42 +364,35 @@ final class HomeView extends FrameLayout {
         if (was != drawer.open > .5f) bars();
     }
 
+    /** While it moves a view is one ready picture in the graphics memory: nothing inside is drawn again. */
+    static void fast(View v, boolean on) {
+        int now = on ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
+        if (v.getLayerType() != now) v.setLayerType(now, null);
+    }
+
     /** The home screen goes a little away while something lies above it. */
     private void depth() {
-        float far = Math.max(drawer.open, Math.max(folder == null ? 0 : folder.open, launch == null ? 0 : launch.value()));
-        if (cfg.turbo) far = 0;
-        float k = 1 - .075f * far, alpha = Math.max(0, 1 - 1.25f * far);
+        float far = cfg.turbo ? 0 : Math.max(drawer.open, folder == null ? 0 : folder.open);
+        float k = (1 - .075f * far) * zoom.value, alpha = Math.max(0, 1 - 1.25f * far);
         for (View v : new View[]{pager, dock}) {
             if (v == null) continue;
+            // both turn around the middle of the screen, so they move as one
+            v.setPivotX(getWidth() / 2f);
+            v.setPivotY(getHeight() / 2f - v.getTop());
             v.setScaleX(k);
             v.setScaleY(k);
             v.setAlpha(alpha);
+            fast(v, k != 1 && alpha > 0);
         }
     }
 
-    /** Coming back from an app: the icons gather from the edges, the middle ones first. */
-    void arrive() {
-        if (cfg.turbo || pages.isEmpty()) return;
-        arrival.set(0);
-        arrival.to(1, 0);
-    }
-
-    private void arrived(float v) {
-        if (pages.isEmpty() || dock == null) return;
-        float cx = getWidth() / 2f, cy = getHeight() / 2f, all = Math.max(1, (float) Math.hypot(cx, cy));
-        for (PageView p : new PageView[]{pages.get(page()), dock}) {
-            float top = p == dock ? dock.getTop() : pager.getTop();
-            for (int i = 0; i < p.getChildCount(); i++) {
-                View c = p.getChildAt(i);
-                float dx = (c.getLeft() + c.getRight()) / 2f - cx, dy = top + (c.getTop() + c.getBottom()) / 2f - cy;
-                float d = (float) Math.hypot(dx, dy) / all, f = v == 1 ? 1 : Math.max(0, Math.min(1.08f, v * (1 + .5f * d) - .5f * d));
-                c.setScaleX(.8f + .2f * f);
-                c.setScaleY(.8f + .2f * f);
-                c.setTranslationX(dx * .22f * (1 - f));
-                c.setTranslationY(dy * .22f * (1 - f));
-                c.setAlpha(c == hidden ? 0 : Math.max(0, Math.min(1, f * 1.4f)));
-            }
-        }
+    /** The screen comes from a little further away and swings into its place. */
+    private void swing() {
+        zoom.stop();
+        zoom.value = .88f;
+        zoom.tune(cfg.motion == 2 ? .32f : .50f, cfg.motion == 0 ? .82f : .62f);
+        depth();
+        zoom.to(1, 0);
     }
 
     /** Dark or light system icons, whichever is readable now. */
@@ -406,52 +443,57 @@ final class HomeView extends FrameLayout {
         if (folder != null) folder.gone();
         sheet.stop();
         if (drawer.open > 0) open(0);
+        // no pictures of the screen are kept in memory while an app is open
+        zoom.stop();
+        zoom.value = 1;
         depth();
     }
 
-    // --- Starting an app: a card grows out of its icon. Coming back: the card goes into the same icon
+    // --- Starting an app: the system lets its window grow out of the icon, the screen steps back.
+    // Coming back: a card goes into the same icon and the screen swings into its place
 
     /** The app that lies over this screen, opened from here. */
     private String above;
     private Bitmap aboveIcon;
     private View hidden;
 
-    /** @param r the icon in this view */
-    void launch(App app, RectF r, boolean menu) {
+    void launch(App app, boolean menu) {
         endLaunch();
         above = app.key;
         aboveIcon = menu ? app.menu : app.icon;
-        launch = new Launch(aboveIcon, r);
-        addView(launch, new LayoutParams(-1, -1));
-        launch.spring.to(1, 0);
-        // the app did not come: show the screen again
-        final Launch mine = launch;
-        postDelayed(() -> { if (launch == mine && !mine.closing) comeBack(); }, 3500);
+        zoom.tune(.34f, 1);
+        zoom.to(.92f, 0);
+        // the app did not come: the screen returns
+        final String mine = above;
+        postDelayed(() -> { if (mine.equals(above) && hasWindowFocus()) calm(); }, 3000);
     }
 
-    boolean launching() { return launch != null; }
+    /** Nothing lies above. */
+    void calm() {
+        above = null;
+        endLaunch();
+        zoom.stop();
+        zoom.value = 1;
+        depth();
+    }
+
+    boolean launching() { return above != null; }
 
     /** The home screen is visible again. Called before its first frame. */
     void comeBack() {
-        if (cfg.turbo || pages.isEmpty() || getWidth() == 0) {
-            endLaunch();
-            above = null;
-            return;
-        }
         String key = above;
-        above = null;
-        if (key == null) {
-            endLaunch();
-            arrive();
+        if (cfg.turbo || pages.isEmpty() || getWidth() == 0) {
+            calm();
             return;
         }
-        if (launch == null) {
-            launch = new Launch(aboveIcon, new RectF());
-            launch.spring.value = 1;
+        above = null;
+        endLaunch();
+        if (key != null) {
+            launch = new Launch(aboveIcon);
             addView(launch, new LayoutParams(-1, -1));
+            launch.close(home(key));
         }
-        launch.close(home(key));
-        arrive();
+        swing();
     }
 
     /** The icon of this app on the screen now, alone or in a folder. */
@@ -475,64 +517,52 @@ final class HomeView extends FrameLayout {
         launch.spring.stop();
         removeView(launch);
         launch = null;
-        depth();
     }
 
     /** Never takes touches: the icons under it answer at once, also in the middle of the movement. */
     private final class Launch extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Bitmap icon;
-        private final RectF from, now = new RectF(), at = new RectF();
-        private boolean closing, lost;
-        private final Spring spring = new Spring(.36f, 1, 0, v -> {
-            invalidate();
-            depth();
-        });
+        private final RectF from = new RectF(), to = new RectF(), now = new RectF(), at = new RectF();
+        private boolean lost;
+        private final Spring spring = new Spring(cfg.motion == 2 ? .26f : .38f, 1, 1, v -> invalidate());
 
-        Launch(Bitmap icon, RectF from) {
+        Launch(Bitmap icon) {
             super(a);
             this.icon = icon;
-            this.from = new RectF(from);
         }
 
-        float value() { return Math.max(0, Math.min(1, spring.value)); }
-
-        void close(Cell to) {
-            closing = true;
-            if (to != null) {
-                View p = (View) to.getParent();
-                from.set(to.icon());
-                from.offset(to.getLeft() + p.getLeft(), to.getTop() + (p == dock ? dock.getTop() : pager.getTop()));
+        void close(Cell cell) {
+            if (cell != null) {
+                View p = (View) cell.getParent();
+                from.set(cell.icon());
+                from.offset(cell.getLeft() + p.getLeft(), cell.getTop() + (p == dock ? dock.getTop() : pager.getTop()));
                 // a folder stays: the app melts into it
-                lost = ((Item) to.getTag()).folder;
+                lost = ((Item) cell.getTag()).folder;
                 if (!lost) {
-                    hidden = to;
-                    to.setAlpha(0);
+                    hidden = cell;
+                    cell.setAlpha(0);
                 }
             } else {
                 // not on this page: it goes down to where the drawer lives
                 lost = true;
-                float s = cfg.iconPx(a), x = getRootView().getWidth() / 2f, y = HomeView.this.getHeight() - s * 1.2f;
+                float s = cfg.iconPx(a), x = HomeView.this.getWidth() / 2f, y = HomeView.this.getHeight() - s * 1.2f;
                 from.set(x - s / 2, y - s / 2, x + s / 2, y + s / 2);
             }
-            depth();
-            spring.tune(cfg.swing() * .95f, cfg.motion == 1 ? .82f : 1);
             spring.to(0, 0, HomeView.this::endLaunch);
-            invalidate();
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            // while closing the spring may go a little past the icon: the icon answers with a small squeeze
-            float raw = spring.value, v = value(), w = getWidth(), h = getHeight();
-            now.set(from.left * (1 - v), from.top * (1 - v), from.right + (w - from.right) * v, from.bottom + (h - from.bottom) * v);
+            // the icon swings together with the screen it stands on
+            float v = Math.max(0, Math.min(1, spring.value)), w = getWidth(), h = getHeight(), z = zoom.value;
+            to.set(w / 2 + (from.left - w / 2) * z, h / 2 + (from.top - h / 2) * z, w / 2 + (from.right - w / 2) * z, h / 2 + (from.bottom - h / 2) * z);
+            now.set(to.left * (1 - v), to.top * (1 - v), to.right + (w - to.right) * v, to.bottom + (h - to.bottom) * v);
             float r = Math.min(now.width(), now.height()) / 2 * (1 - v) + px(30) * v;
-            float body = closing ? Math.min(1, v * 3.2f) : Math.min(1, v * 5);
-            paint.setColor(Art.fade(ui.page(), Math.round(255 * body)));
+            paint.setColor(Art.fade(ui.page(), Math.round(255 * Math.min(1, v * 3.2f))));
             c.drawRoundRect(now, r, r, paint);
             if (icon == null) return;
-            float s = from.width() + (px(104) - from.width()) * v;
-            if (raw < 0) s *= 1 + raw * 1.6f;
+            float s = to.width() + (px(104) - to.width()) * v;
             paint.setColor(Art.fade(0xFF000000, lost ? Math.round(255 * Math.min(1, v * 2)) : 255));
             at.set(now.centerX() - s / 2, now.centerY() - s / 2, now.centerX() + s / 2, now.centerY() + s / 2);
             c.drawBitmap(icon, null, at, paint);
@@ -823,7 +853,8 @@ final class HomeView extends FrameLayout {
             drop(it);
             return;
         }
-        new Spring(.22f, 1, 1, k -> {
+        fast(gone, true);
+        new Spring(.26f, 1, 1, k -> {
             gone.setScaleX(k);
             gone.setScaleY(k);
             gone.setAlpha(Math.max(0, Math.min(1, k)));
@@ -1060,98 +1091,191 @@ final class HomeView extends FrameLayout {
 
     private void closeResize() {
         if (resize == null) return;
+        resize.done();
         removeView(resize);
         resize = null;
     }
 
-    /** A frame around the widget with four handles; a touch elsewhere finishes. */
+    /** A frame around the widget with four handles; a touch elsewhere finishes. The frame and the widget follow the finger, the cells are shown under them. */
     private final class ResizeView extends View {
         private final Item it;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         /** 1 left, 2 top, 4 right, 8 bottom. */
         private int edge;
+        /** Where it was laid out, where it is drawn now, where the settling began. */
+        private final RectF base = new RectF(), now = new RectF(), start = new RectF();
+        private float grabX, grabY;
+        private int gx, gy, gw, gh;
         private final Spring grow = new Spring(.36f, .6f, 0, v -> invalidate());
+        private final Spring settle = new Spring(.36f, .70f, 1, this::settled);
 
         ResizeView(Item it) {
             super(a);
             this.it = it;
         }
 
-        private Rect frame() {
-            Rect r = pages.get(it.page).place(it);
+        private View view() {
+            PageView p = it.page < pages.size() ? pages.get(it.page) : null;
+            if (p != null) for (int i = 0; i < p.getChildCount(); i++) if (p.getChildAt(i).getTag() == it) return p.getChildAt(i);
+            return null;
+        }
+
+        private RectF cells(int x, int y, int w, int h) {
+            RectF r = new RectF(pages.get(it.page).place(x, y, w, h, true));
             r.offset(0, pager.getTop());
             return r;
         }
 
+        /** The widget is stretched as a picture; it gets its real size once, when the finger is lifted. */
+        private void stretch() {
+            View v = view();
+            if (v != null && base.width() > 0 && base.height() > 0) {
+                v.setPivotX(0);
+                v.setPivotY(0);
+                v.setScaleX(now.width() / base.width());
+                v.setScaleY(now.height() / base.height());
+                v.setTranslationX(now.left - base.left);
+                v.setTranslationY(now.top - base.top);
+            }
+            invalidate();
+        }
+
+        private void settled(float v) {
+            now.set(start.left + (base.left - start.left) * v, start.top + (base.top - start.top) * v,
+                    start.right + (base.right - start.right) * v, start.bottom + (base.bottom - start.bottom) * v);
+            stretch();
+        }
+
+        void done() {
+            grow.stop();
+            settle.stop();
+            View v = view();
+            if (v == null) return;
+            fast(v, false);
+            v.setScaleX(1);
+            v.setScaleY(1);
+            v.setTranslationX(0);
+            v.setTranslationY(0);
+            v.setPivotX(v.getWidth() / 2f);
+            v.setPivotY(v.getHeight() / 2f);
+        }
+
+        private float[][] dots(RectF r) { return new float[][]{{r.left, r.centerY()}, {r.centerX(), r.top}, {r.right, r.centerY()}, {r.centerX(), r.bottom}}; }
+
         @Override
         protected void onDraw(Canvas c) {
-            Rect r = frame();
-            int in = Math.round((1 - grow.value) * px(26));
+            if (edge == 0 && !settle.running()) now.set(cells(it.x, it.y, it.w, it.h));
+            RectF r = new RectF(now);
+            paint.setStyle(Paint.Style.FILL);
+            if (edge != 0) {
+                paint.setColor(Art.fade(ui.p.primary, 70));
+                c.drawRoundRect(cells(gx, gy, gw, gh), px(24), px(24), paint);
+            }
+            float in = (1 - grow.value) * px(26);
             r.inset(in, in);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(px(3));
             paint.setColor(ui.p.primary);
-            c.drawRoundRect(r.left, r.top, r.right, r.bottom, px(24), px(24), paint);
+            c.drawRoundRect(r, px(24), px(24), paint);
             paint.setStyle(Paint.Style.FILL);
-            int[][] dots = {{r.left, r.centerY()}, {r.centerX(), r.top}, {r.right, r.centerY()}, {r.centerX(), r.bottom}};
-            for (int[] d : dots) {
+            float[][] dots = dots(r);
+            for (int i = 0; i < 4; i++) {
+                float k = Math.max(0, grow.value) * (edge == 1 << i ? 1.35f : 1);
                 paint.setColor(ui.p.primary);
-                c.drawCircle(d[0], d[1], Math.max(0, px(10) * grow.value), paint);
+                c.drawCircle(dots[i][0], dots[i][1], px(10) * k, paint);
                 paint.setColor(ui.p.onPrimary);
-                c.drawCircle(d[0], d[1], Math.max(0, px(4) * grow.value), paint);
+                c.drawCircle(dots[i][0], dots[i][1], px(4) * k, paint);
             }
         }
 
         @Override
         public boolean onTouchEvent(MotionEvent e) {
-            Rect r = frame();
             float x = e.getX(), y = e.getY();
-            int near = px(30);
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: {
-                    int[][] dots = {{r.left, r.centerY()}, {r.centerX(), r.top}, {r.right, r.centerY()}, {r.centerX(), r.bottom}};
+                    settle.stop();
+                    base.set(cells(it.x, it.y, it.w, it.h));
+                    now.set(base);
+                    float[][] dots = dots(now);
                     edge = 0;
-                    double min = near;
+                    double min = px(30);
                     for (int i = 0; i < 4; i++) {
                         double d = Math.hypot(x - dots[i][0], y - dots[i][1]);
-                        if (d < min) {
-                            min = d;
-                            edge = 1 << i;
-                        }
+                        if (d >= min) continue;
+                        min = d;
+                        edge = 1 << i;
+                        grabX = x - dots[i][0];
+                        grabY = y - dots[i][1];
                     }
-                    if (edge == 0 && !r.contains((int) x, (int) y)) closeResize();
+                    if (edge == 0) {
+                        if (!now.contains(x, y)) closeResize();
+                        break;
+                    }
+                    gx = it.x;
+                    gy = it.y;
+                    gw = it.w;
+                    gh = it.h;
+                    View v = view();
+                    if (v != null) fast(v, true);
+                    stretch();
                     break;
                 }
                 case MotionEvent.ACTION_MOVE: {
                     if (edge == 0) break;
                     PageView p = pages.get(it.page);
-                    int s = grid.step(it);
-                    int ux = Math.round((x - p.side()) / p.unitX() / s) * s, uy = Math.round((y - pager.getTop()) / p.unitY() / s) * s;
-                    int nx = it.x, ny = it.y, right = it.x + it.w, low = it.y + it.h;
-                    if (edge == 1) nx = Math.min(ux, right - 2);
-                    if (edge == 2) ny = Math.min(uy, low - 2);
-                    if (edge == 4) right = Math.max(ux, it.x + 2);
-                    if (edge == 8) low = Math.max(uy, it.y + 2);
-                    if (nx == it.x && ny == it.y && right == it.x + it.w && low == it.y + it.h) break;
-                    if (!grid.fits(store.items, it, it.page, nx, ny, right - nx, low - ny)) break;
-                    it.at(it.page, nx, ny);
-                    it.w = right - nx;
-                    it.h = low - ny;
-                    p.requestLayout();
-                    invalidate();
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    float ux = p.unitX(), uy = p.unitY(), left = p.side(), up = pager.getTop();
+                    x -= grabX;
+                    y -= grabY;
+                    if (edge == 1) now.left = Math.max(left, Math.min(x, base.right - ux * 2 * .85f));
+                    if (edge == 2) now.top = Math.max(up, Math.min(y, base.bottom - uy * 2 * .85f));
+                    if (edge == 4) now.right = Math.min(getWidth() - left, Math.max(x, base.left + ux * 2 * .85f));
+                    if (edge == 8) now.bottom = Math.min(up + p.getHeight(), Math.max(y, base.top + uy * 2 * .85f));
+                    int s = grid.step(it), nx = it.x, ny = it.y, right = it.x + it.w, low = it.y + it.h;
+                    if (edge == 1) nx = Math.min(Math.round((x - left) / ux / s) * s, right - 2);
+                    if (edge == 2) ny = Math.min(Math.round((y - up) / uy / s) * s, low - 2);
+                    if (edge == 4) right = Math.max(Math.round((x - left) / ux / s) * s, it.x + 2);
+                    if (edge == 8) low = Math.max(Math.round((y - up) / uy / s) * s, it.y + 2);
+                    if ((nx != gx || ny != gy || right - nx != gw || low - ny != gh) && grid.fits(store.items, it, it.page, nx, ny, right - nx, low - ny)) {
+                        gx = nx;
+                        gy = ny;
+                        gw = right - nx;
+                        gh = low - ny;
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    stretch();
                     break;
                 }
                 case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    if (edge != 0) {
-                        store.save();
-                        a.sized(it);
-                    }
+                case MotionEvent.ACTION_CANCEL: {
+                    if (edge == 0) break;
                     edge = 0;
+                    boolean other = gx != it.x || gy != it.y || gw != it.w || gh != it.h;
+                    it.at(it.page, gx, gy);
+                    it.w = gw;
+                    it.h = gh;
+                    start.set(now);
+                    base.set(cells(gx, gy, gw, gh));
+                    if (other) {
+                        store.save();
+                        pages.get(it.page).requestLayout();
+                    }
+                    settle.value = 0;
+                    // the real size first, in the same frame the picture is already drawn from the new one
+                    if (cfg.turbo) settle.set(1);
+                    else {
+                        settled(0);
+                        settle.to(1, 0, () -> { if (resize == this && edge == 0) rested(); });
+                    }
+                    if (other) post(() -> a.sized(it));
                     break;
+                }
             }
             return true;
+        }
+
+        private void rested() {
+            View v = view();
+            if (v != null) fast(v, false);
         }
     }
 

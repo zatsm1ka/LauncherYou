@@ -125,6 +125,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         if (home.getWidth() > 0 && (away || home.launching())) home.comeBack();
         away = false;
         lastLaunch = 0;
+        shownAt = android.os.SystemClock.uptimeMillis();
         LauncherApps.PinItemRequest r = pin;
         pin = null;
         AppWidgetProviderInfo info = r == null || !r.isValid() ? null : r.getAppWidgetProviderInfo(this);
@@ -192,43 +193,54 @@ public final class HomeActivity extends Activity implements Store.Listener {
         if (home.getChildCount() == 0) return;
         // the first start fills the screen, a removed app leaves it
         if (home.count() != store.items.size()) home.build();
-        else home.apps();
+        home.apps();
     }
 
     private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
     // --- Apps
 
-    private long lastLaunch;
+    private long lastLaunch, shownAt;
 
     void launch(App app, View from) {
         // only a double tap is dropped; after coming home the next tap counts at once
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastLaunch < 350) return;
         lastLaunch = now;
-        Bundle how = null;
-        Rect r = null;
+        boolean turbo = Cfg.load(this).turbo;
+        final Rect r = new Rect();
         if (from != null) {
             int[] at = new int[2];
             from.getLocationOnScreen(at);
             RectF in = from instanceof Cell ? ((Cell) from).icon() : new RectF(0, 0, from.getWidth(), from.getHeight());
-            r = new Rect(at[0] + (int) in.left, at[1] + (int) in.top, at[0] + (int) in.right, at[1] + (int) in.bottom);
-            boolean turbo = Cfg.load(this).turbo;
-            how = (turbo ? ActivityOptions.makeCustomAnimation(this, 0, 0) : ActivityOptions.makeCustomAnimation(this, R.anim.app_in, R.anim.hold)).toBundle();
-            if (!turbo && home != null) {
-                int[] me = new int[2];
-                home.getLocationOnScreen(me);
-                RectF start = new RectF(r);
-                start.offset(-me[0], -me[1]);
-                home.launch(app, start, home.drawer.open > .5f);
-            }
+            r.set(at[0] + (int) in.left, at[1] + (int) in.top, at[0] + (int) in.right, at[1] + (int) in.bottom);
+        }
+        if (!turbo) home.launch(app, home.drawer.open > .5f);
+        // while the last app is still leaving the system would show the next one without any movement
+        long wait = turbo ? 0 : Math.max(0, shownAt + 260 - now);
+        if (wait == 0) go(app, r, turbo);
+        else home.postDelayed(() -> { if (home.launching()) go(app, r, turbo); }, wait);
+    }
+
+    private void go(App app, Rect r, boolean turbo) {
+        ActivityOptions how;
+        if (turbo) {
+            how = ActivityOptions.makeCustomAnimation(this, 0, 0);
+        } else if (r.isEmpty()) {
+            how = ActivityOptions.makeCustomAnimation(this, R.anim.app_in, R.anim.hold);
+        } else {
+            // the window itself opens out of the icon
+            int[] me = new int[2];
+            home.getLocationOnScreen(me);
+            how = ActivityOptions.makeClipRevealAnimation(home, r.left - me[0], r.top - me[1], r.width(), r.height());
         }
         try {
-            ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).startMainActivity(app.name, app.user, r, how);
+            ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).startMainActivity(app.name, app.user, r.isEmpty() ? null : r, how.toBundle());
             store.used(app);
         } catch (RuntimeException e) {
             Log.w("LauncherYou", "launch " + app.key, e);
             home.rest();
+            home.calm();
             say("Не получилось открыть «" + app.label + "»");
             store.rescan();
         }

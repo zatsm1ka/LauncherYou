@@ -23,6 +23,8 @@ final class Cell extends View {
     private final Spring press;
     private final boolean turbo;
     App app;
+    /** Stands in the bottom row. */
+    boolean dock;
     private List<App> folder;
     private String label = "", shown = "";
     private float cut = -1;

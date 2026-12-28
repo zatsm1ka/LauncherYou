@@ -92,6 +92,7 @@ final class FolderView extends FrameLayout {
             card.setTranslationY((from.centerY() - card.getTop() - card.getHeight() / 2f) * (1 - v));
         }
         card.setAlpha(Math.min(1, open * 3.5f));
+        HomeView.fast(card, v != 1);
         told.to(open);
     }
 

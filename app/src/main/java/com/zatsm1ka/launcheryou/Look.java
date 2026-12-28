@@ -34,6 +34,24 @@ final class Look {
         return p;
     }
 
+    /** Colors for the icons: those of the phone or the ones picked in the settings. */
+    static Pal icons(Context c, Cfg cfg) {
+        Pal p = pal(c);
+        if (cfg.hue < 0) return p;
+        int[] two = tint(cfg.hue, p.dark);
+        p.card = two[0];
+        p.primary = two[1];
+        p.onPrimary = two[0];
+        return p;
+    }
+
+    /** Plate and sign of one hue. */
+    static int[] tint(int hue, boolean dark) {
+        boolean grey = hue == 360;
+        double h = Math.toRadians(hue);
+        return new int[]{Tone.of(dark ? 22 : 91, grey ? 0 : dark ? 20 : 18, h), Tone.of(dark ? 82 : 38, grey ? 0 : dark ? 50 : 62, h)};
+    }
+
     private static int sys(String name) {
         int id = Resources.getSystem().getIdentifier("system_" + name, "color", "android");
         return id == 0 ? DEFAULT : Resources.getSystem().getColor(id, null);
