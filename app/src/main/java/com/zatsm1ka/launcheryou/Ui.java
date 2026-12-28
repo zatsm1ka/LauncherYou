@@ -48,6 +48,8 @@ final class Ui {
         LinearLayout root = column();
         root.setBackgroundColor(page());
         root.setFitsSystemWindows(true);
+        // takes the first focus, so a text field does not open the keyboard by itself
+        root.setFocusableInTouchMode(true);
         LinearLayout body = column();
         body.setPadding(px(16), px(4), px(16), px(28));
         if (scroll) {

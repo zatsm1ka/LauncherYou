@@ -42,8 +42,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".PresetsActivity" android:exported="false"/>
-        <activity android:name=".FixActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""/>
+        <activity android:name=".PresetsActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize"/>
+        <activity android:name=".FixActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" android:excludeFromRecents="true" android:taskAffinity=""/>
         <activity android:name=".HiddenActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""/>
         <activity android:name=".PinActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>

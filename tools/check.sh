@@ -37,7 +37,7 @@ PY
 }
 press() { XY=$(where "$1"); echo "нажимаю: $1 → $XY"; [ -n "$XY" ] && $A shell input tap $XY; }
 # пролистать вниз, пока надпись не появится
-find() { for n in 1 2 3 4 5 6 7 8; do [ -n "$(where "$1")" ] && return; sw 50 75 50 45 500 1; done; }
+find() { for n in 1 2 3 4 5 6 7 8; do [ -n "$(where "$1")" ] && return; sw 95 75 95 45 500 1; done; }
 S=$($A shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); W=${S%x*}; H=${S#*x}
 sw() { $A shell input swipe $((W * $1 / 100)) $((H * $2 / 100)) $((W * $3 / 100)) $((H * $4 / 100)) ${5:-250}; sleep ${6:-2}; }
 hold() { sw $1 $2 $1 $2 900 2; }

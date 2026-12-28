@@ -112,13 +112,13 @@ public final class PresetsActivity extends Activity {
         c.setPadding(ui.px(10), ui.px(10), ui.px(10), ui.px(12));
         ImageView i = new ImageView(this);
         i.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        i.setImageBitmap(p.show(ui.p, ui.px(150), ui.px(250)));
+        i.setImageBitmap(p.show(ui.p, ui.px(150), ui.px(300)));
         i.setClipToOutline(true);
         i.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), ui.px(18)); }
         });
-        c.addView(i, new LinearLayout.LayoutParams(-1, ui.px(250)));
+        c.addView(i, new LinearLayout.LayoutParams(-1, ui.px(300)));
         TextView n = ui.text(p.name, 16, ui.p.text, true);
         n.setSingleLine();
         n.setEllipsize(android.text.TextUtils.TruncateAt.END);
