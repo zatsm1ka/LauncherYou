@@ -6,6 +6,9 @@ on:
         description: 'Опубликовать как релиз на GitHub'
         type: boolean
         default: false
+      api:
+        description: 'Версии Android для проверки'
+        default: '[26, 33]'
 
 permissions:
   contents: read
@@ -64,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 33]
+        api: ${{ fromJSON(inputs.api) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

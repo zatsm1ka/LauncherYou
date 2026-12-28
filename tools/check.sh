@@ -3,12 +3,14 @@
 A="timeout 60 adb"
 P=com.zatsm1ka.launcheryou
 $A install -r "$1" || exit 1
-$A logcat -c
+$A logcat -G 8M; $A logcat -c
 finish() {
   $A logcat -d > log.txt
-  grep -A14 "FATAL EXCEPTION" log.txt | head -60
+  echo "журнал лаунчера:"; grep -E "LauncherYou|launcheryou" log.txt | grep -vE "ActivityRecord|BufferQueue" | cut -c1-260 | tail -70
+  $A logcat -b crash -d | grep -A16 "Process: $P" | head -60
+  grep -B2 -A14 "Process: $P" log.txt | head -60
   grep -E "RemoteViews.*(rror|xception)|Caused by" log.txt | head -20
-  if grep -q "FATAL EXCEPTION" log.txt; then echo "::error::Приложение упало"; exit 1; fi
+  if grep -q "Process: $P" log.txt; then echo "::error::Приложение упало"; exit 1; fi
   exit "$1"
 }
 shot() {
@@ -39,10 +41,10 @@ sw() { $A shell input swipe $((W * $1 / 100)) $((H * $2 / 100)) $((W * $3 / 100)
 hold() { sw $1 $2 $1 $2 900 2; }
 
 $A shell cmd package set-home-activity $P/.HomeActivity
-$A shell input keyevent 3; sleep 8; shot home1
+$A shell input keyevent 3; sleep 20; shot home1
 echo "главный экран: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 $A shell dumpsys gfxinfo $P reset >/dev/null
-sw 50 70 50 25; shot drawer
+sw 50 70 50 25 250 4; shot drawer; $A shell dumpsys window | grep -E "mCurrentFocus" | head -2; $A shell uiautomator dump /sdcard/u.xml; $A exec-out cat /sdcard/u.xml | grep -oE "(text|content-desc|class)=\"[^\"]+\"" | head -40 | tr "\n" " "
 for n in 1 2 3; do sw 50 75 50 30 200 1; done; for n in 1 2 3 4; do sw 50 30 50 75 200 1; done; $A shell input keyevent 3; sleep 1
 for n in 1 2 3; do sw 50 70 50 25 200 1; $A shell input keyevent 4; sleep 1; done
 echo "плавность:"; $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames:|50th|90th|95th"

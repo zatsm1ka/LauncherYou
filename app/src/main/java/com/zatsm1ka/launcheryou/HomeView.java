@@ -91,6 +91,7 @@ final class HomeView extends FrameLayout {
     // --- Views
 
     void build() {
+        Grid.closeDock(store.items);
         cancelDrag();
         closeResize();
         for (PageView p : pages) p.removeAllViews();

@@ -249,6 +249,7 @@ final class Store {
     }
 
     private void scan() {
+        long from = android.os.SystemClock.elapsedRealtime();
         prepare();
         Cfg cfg = Cfg.load(c);
         int size = cfg.iconPx(c), plate = Look.pal(c).card2;
@@ -280,6 +281,7 @@ final class Store {
             }
         }
         known = map;
+        Log.i("LauncherYou", "apps: " + map.size() + ", ms: " + (android.os.SystemClock.elapsedRealtime() - from));
         publish(true);
         AtomicFile f = new AtomicFile(index());
         FileOutputStream out = null;
