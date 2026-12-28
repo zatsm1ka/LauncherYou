@@ -16,7 +16,13 @@ final class Mono {
      * @return true where the sign is
      */
     static boolean[] sign(int[] p, int[] mine, int n, boolean layer) {
-        int all = n * n;
+        int all = n * n, front = 0;
+        for (int v : mine) if (v >= 128) front++;
+        // some icons keep everything on the back layer: then the whole picture is looked at
+        if (front < all / 100) {
+            mine = new int[all];
+            Arrays.fill(mine, 255);
+        }
         int[] id = new int[all], queue = new int[all];
         int count = 0;
         for (int limit : new int[]{7, 11, 17, 26, 40}) {
