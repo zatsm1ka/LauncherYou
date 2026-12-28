@@ -261,7 +261,8 @@ final class Store {
     /** Size, shape or colors have changed: the pictures are drawn again. */
     private void prepare() {
         Cfg cfg = Cfg.load(c);
-        String now = cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
+        // the first number grows when icons are drawn in a new way: old pictures are thrown away then
+        String now = "3-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
                 + (cfg.themed || cfg.themedMenu || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.pal(c).primary) : "");
         if (now.equals(spec)) return;
         spec = now;
