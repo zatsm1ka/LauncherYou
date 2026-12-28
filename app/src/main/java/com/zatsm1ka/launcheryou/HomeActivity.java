@@ -1,0 +1,338 @@
+package com.zatsm1ka.launcheryou;
+
+import android.app.Activity;
+import android.app.ActivityOptions;
+import android.appwidget.AppWidgetHost;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.LauncherApps;
+import android.content.res.Configuration;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.UserHandle;
+import android.os.UserManager;
+import android.util.Log;
+import android.util.SparseArray;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/** The home screen of the phone. */
+public final class HomeActivity extends Activity implements Store.Listener {
+    private static final int BIND = 1, CONFIGURE = 2, PICK = 3;
+
+    private Store store;
+    private AppWidgetHost host;
+    private AppWidgetManager widgets;
+    private final SparseArray<AppWidgetHostView> views = new SparseArray<>();
+    private HomeView home;
+    private String state = "";
+    /** The widget that is being added, over the system dialogs. */
+    private int pending = -1;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+        store = Store.get(this);
+        widgets = AppWidgetManager.getInstance(this);
+        host = new AppWidgetHost(this, 1024);
+        if (b != null) pending = b.getInt("pending", -1);
+        store.listener = this;
+        show();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putInt("pending", pending);
+    }
+
+    private String state() { return Look.hash(this) + Cfg.prefs(this).getAll().toString(); }
+
+    private void show() {
+        state = state();
+        Cfg cfg = Cfg.load(this);
+        store.reflow(cfg.grid());
+        for (int i = 0; i < views.size(); i++) {
+            ViewGroup p = (ViewGroup) views.valueAt(i).getParent();
+            if (p != null) p.removeView(views.valueAt(i));
+        }
+        home = new HomeView(this, cfg);
+        home.setOnApplyWindowInsetsListener((v, in) -> {
+            home.insets(in.getSystemWindowInsetTop(), in.getSystemWindowInsetBottom());
+            return in;
+        });
+        setContentView(home);
+        home.bars();
+        home.requestApplyInsets();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try {
+            host.startListening();
+        } catch (RuntimeException e) {
+            // too many widgets at once for one message: they will come with their next update
+            Log.w("LauncherYou", "widgets", e);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        home.rest();
+        try {
+            host.stopListening();
+        } catch (RuntimeException e) {
+            Log.w("LauncherYou", "widgets", e);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!state.equals(state())) {
+            store.rescan();
+            show();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (store.listener == this) store.listener = null;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (!state.equals(state())) {
+            store.rescan();
+            show();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        // only a press on the home button while the screen is already here
+        if (hasWindowFocus() || home.drawer.open > 0) home.home();
+    }
+
+    @Override
+    public void onBackPressed() { home.back(); }
+
+    @Override
+    public void onApps(boolean all) {
+        if (home.getChildCount() == 0) return;
+        // the first start fills the screen, a removed app leaves it
+        if (home.count() != store.items.size()) home.build();
+        else home.apps();
+    }
+
+    private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+
+    // --- Apps
+
+    void launch(App app, View from) {
+        Bundle how = null;
+        Rect r = null;
+        if (from != null) {
+            int[] at = new int[2];
+            from.getLocationOnScreen(at);
+            RectF in = from instanceof Cell ? ((Cell) from).icon() : new RectF(0, 0, from.getWidth(), from.getHeight());
+            r = new Rect(at[0] + (int) in.left, at[1] + (int) in.top, at[0] + (int) in.right, at[1] + (int) in.bottom);
+            how = (Cfg.load(this).turbo ? ActivityOptions.makeCustomAnimation(this, 0, 0)
+                    : ActivityOptions.makeClipRevealAnimation(from, (int) in.left, (int) in.top, (int) in.width(), (int) in.height())).toBundle();
+        }
+        try {
+            ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).startMainActivity(app.name, app.user, r, how);
+        } catch (RuntimeException e) {
+            Log.w("LauncherYou", "launch " + app.key, e);
+            say("Не получилось открыть «" + app.label + "»");
+            store.rescan();
+        }
+    }
+
+    void info(App app) {
+        try {
+            ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).startAppDetailsActivity(app.name, app.user, null, null);
+        } catch (RuntimeException e) {
+            say("Не получилось открыть настройки приложения");
+        }
+    }
+
+    void uninstall(App app) {
+        start(new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.name.getPackageName(), null)).putExtra(Intent.EXTRA_USER, app.user), -1);
+    }
+
+    private boolean start(Intent i, int code) {
+        try {
+            if (code < 0) startActivity(i);
+            else startActivityForResult(i, code);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w("LauncherYou", "start " + i, e);
+            say("На этом телефоне это не открылось");
+            return false;
+        }
+    }
+
+    void wallpaper() { start(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Обои"), -1); }
+
+    void settings() { start(new Intent(this, SettingsActivity.class), -1); }
+
+    /** The notification shade. There is no public call for it, so on some systems nothing happens. */
+    void shade() {
+        try {
+            Object bar = getSystemService("statusbar");
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(bar);
+        } catch (Exception e) {
+            Log.i("LauncherYou", "shade", e);
+        }
+    }
+
+    // --- Widgets
+
+    void pickWidget() { start(new Intent(this, WidgetsActivity.class), PICK); }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code == PICK) {
+            if (result == RESULT_OK && data != null) bind(data.getParcelableExtra("provider"), data.getParcelableExtra("user"));
+        } else if (pending >= 0) {
+            if (code == BIND && result == RESULT_OK) configure();
+            else if (code == CONFIGURE && result == RESULT_OK) place();
+            else {
+                host.deleteAppWidgetId(pending);
+                pending = -1;
+            }
+        }
+    }
+
+    private void bind(ComponentName provider, UserHandle user) {
+        if (provider == null) return;
+        pending = host.allocateAppWidgetId();
+        if (widgets.bindAppWidgetIdIfAllowed(pending, user, provider, null)) {
+            configure();
+            return;
+        }
+        Intent i = new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pending)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider).putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, user);
+        if (!start(i, BIND)) {
+            host.deleteAppWidgetId(pending);
+            pending = -1;
+        }
+    }
+
+    private void configure() {
+        AppWidgetProviderInfo info = widgets.getAppWidgetInfo(pending);
+        boolean later = info != null && Build.VERSION.SDK_INT >= 28 && (info.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0;
+        if (info == null || info.configure == null || later) {
+            place();
+            return;
+        }
+        try {
+            Bundle how = null;
+            if (Build.VERSION.SDK_INT >= 34) {
+                ActivityOptions o = ActivityOptions.makeBasic();
+                o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                how = o.toBundle();
+            }
+            host.startAppWidgetConfigureActivityForResult(this, pending, 0, CONFIGURE, how);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w("LauncherYou", "configure", e);
+            place();
+        }
+    }
+
+    private void place() {
+        if (home.getChildCount() == 0 || home.getWidth() == 0) {
+            home.post(this::place);
+            return;
+        }
+        int id = pending;
+        if (id < 0) return;
+        pending = -1;
+        AppWidgetProviderInfo info = widgets.getAppWidgetInfo(id);
+        if (info == null) {
+            host.deleteAppWidgetId(id);
+            say("Виджет не добавился");
+            return;
+        }
+        Grid grid = Cfg.load(this).grid();
+        PageView page = home.pageView(home.page());
+        int gap = 2 * Math.round(5 * getResources().getDisplayMetrics().density);
+        int w = units((info.minWidth + gap) / page.unitX(), 2 * grid.cols, grid.half), h = units((info.minHeight + gap) / page.unitY(), 2 * grid.rows, grid.half);
+        long serial = ((UserManager) getSystemService(USER_SERVICE)).getSerialNumberForUser(info.getProfile());
+        Item i = Item.widget(App.key(serial, info.provider), String.valueOf(info.loadLabel(getPackageManager())), id, w, h);
+        if (!grid.place(store.items, i, home.page())) {
+            host.deleteAppWidgetId(id);
+            say("На экранах нет места для виджета");
+            return;
+        }
+        store.save();
+        home.build();
+        home.goTo(i.page);
+        home.post(() -> home.startResize(i));
+    }
+
+    private static int units(float v, int max, boolean half) {
+        int n = (int) Math.ceil(v - .15f);
+        if (!half) n = (n + 1) / 2 * 2;
+        return Math.max(2, Math.min(max, n));
+    }
+
+    /** The view of a widget: made once, moved between pages as it is. */
+    View widget(Item i) {
+        AppWidgetHostView v = views.get(i.widgetId);
+        if (v == null) {
+            AppWidgetProviderInfo info = widgets.getAppWidgetInfo(i.widgetId);
+            if (info == null) {
+                TextView t = home.ui.text(i.label + "\nвиджет недоступен", 14, home.ui.p.text2, false);
+                t.setGravity(Gravity.CENTER);
+                t.setBackground(home.ui.shape(home.ui.p.card, 24));
+                return t;
+            }
+            try {
+                v = host.createView(getApplicationContext(), i.widgetId, info);
+            } catch (RuntimeException e) {
+                Log.w("LauncherYou", "widget " + i.key, e);
+                return home.ui.text(i.label, 14, home.ui.p.text2, false);
+            }
+            v.setPadding(0, 0, 0, 0);
+            views.put(i.widgetId, v);
+            home.post(() -> sized(i));
+        }
+        if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
+        v.setVisibility(View.VISIBLE);
+        return v;
+    }
+
+    /** Tells the widget how much room it has now. */
+    void sized(Item i) {
+        AppWidgetHostView v = views.get(i.widgetId);
+        if (v == null || v.getWidth() == 0) return;
+        float dp = getResources().getDisplayMetrics().density;
+        int w = Math.round(v.getWidth() / dp), h = Math.round(v.getHeight() / dp);
+        v.updateAppWidgetSize(null, w, h, w, h);
+    }
+
+    void forget(Item i) {
+        views.remove(i.widgetId);
+        host.deleteAppWidgetId(i.widgetId);
+    }
+}
