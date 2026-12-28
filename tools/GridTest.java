@@ -50,6 +50,21 @@ public class GridTest {
         ok(Item.read(Item.app("0/com.a/com.a.B", "x").write()).packageName().equals("com.a"), "package");
         ok(Search.best(Search.plain("Телеграм"), "ntkt") == 3 && Search.best("telegram", "еуду") == 3, "other keyboard");
         ok(Search.best(Search.plain("Google Карты"), "карт") == 1 && Search.best("карты", "икр") < 0, "words");
+        Item f = Item.app("0/a/A", "A");
+        f.join(Item.app("0/b/B", "B"));
+        f.join(Item.app("0/b/B", "B"));
+        f = Item.read(f.write());
+        ok(f.folder && f.keys().length == 2 && f.leave("0/a/", true) && !f.folder && f.key.equals("0/b/B") && !f.leave("0/b/B", false), "folder");
+        String[][] sums = {{"2+2*2", "6"}, {"200+10%", "220"}, {"(1+2)/4", "0,75"}, {"-5*-2", "10"}, {"1/3", "0,33333333"}, {"50%*80", "40"}, {"0,1+0,2", "0,3"}, {"7x8", "56"}, {"100-100", "0"}};
+        for (String[] s : sums) ok(s[1].equals(Calc.count(s[0])), s[0] + " = " + Calc.count(s[0]));
+        for (String s : new String[]{"2048", "1/0", "((1", "7-zip", "5+", "+7999", "1..2+1"}) ok(Calc.count(s) == null, s + " = " + Calc.count(s));
+        // the finger lets go fast: the page goes on without a jump and stops where it has to
+        double w = 2 * Math.PI / .45;
+        for (double z : new double[]{1, .78}) {
+            ok(Math.abs(Spring.at(0, .3, 1, 4, w, z) - .3) < 1e-9, "spring starts where the finger was");
+            ok(Math.abs((Spring.at(1e-5, .3, 1, 4, w, z) - .3) / 1e-5 - 4) < .01, "and with its speed");
+            ok(Math.abs(Spring.at(2, .3, 1, 4, w, z) - 1) < 1e-3, "and stops");
+        }
         System.out.println("grid and search: ok");
     }
 }

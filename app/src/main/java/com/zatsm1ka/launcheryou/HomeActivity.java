@@ -12,6 +12,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.LauncherApps;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.net.Uri;
@@ -40,6 +41,12 @@ public final class HomeActivity extends Activity implements Store.Listener {
     /** The widget that is being added, over the system dialogs. */
     private int pending = -1;
     private int bottom;
+    private boolean away;
+    private int blurred = -1;
+    /** The screen that is alive now, for a picture of it in a preset. */
+    private static java.lang.ref.WeakReference<HomeActivity> alive = new java.lang.ref.WeakReference<>(null);
+    /** A widget another app asks to put here. */
+    static LauncherApps.PinItemRequest pin;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -50,6 +57,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         host = new AppWidgetHost(this, 1024);
         if (b != null) pending = b.getInt("pending", -1);
         store.listener = this;
+        alive = new java.lang.ref.WeakReference<>(this);
         show();
     }
 
@@ -59,7 +67,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         b.putInt("pending", pending);
     }
 
-    private String state() { return Look.hash(this) + " " + new java.util.TreeMap<>(Cfg.prefs(this).getAll()); }
+    private String state() { return Look.hash(this) + " " + store.changes + " " + new java.util.TreeMap<>(Cfg.prefs(this).getAll()); }
 
     private void show() {
         state = state();
@@ -96,6 +104,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onStop() {
         super.onStop();
+        away = true;
         home.rest();
         try {
             host.stopListening();
@@ -111,6 +120,39 @@ public final class HomeActivity extends Activity implements Store.Listener {
             store.rescan();
             show();
         }
+        if (away) home.arrive();
+        away = false;
+        LauncherApps.PinItemRequest r = pin;
+        pin = null;
+        AppWidgetProviderInfo info = r == null || !r.isValid() ? null : r.getAppWidgetProviderInfo(this);
+        if (info != null) {
+            asked = r;
+            home.post(() -> bind(info.provider, info.getProfile()));
+        }
+    }
+
+    /** The request behind the widget that is being added now. */
+    private LauncherApps.PinItemRequest asked;
+
+    /** Can this phone blur what is behind a window? Weak ones often switch it off. */
+    boolean blurs() { return Build.VERSION.SDK_INT >= 31 && getWindowManager().isCrossWindowBlurEnabled(); }
+
+    void blur(float v) {
+        if (!blurs()) return;
+        int r = Math.round(Math.min(1, v * 1.2f) * 4) * 16;
+        if (r == blurred) return;
+        blurred = r;
+        android.view.WindowManager.LayoutParams p = getWindow().getAttributes();
+        p.setBlurBehindRadius(r);
+        if (r > 0) p.flags |= android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+        else p.flags &= ~android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+        getWindow().setAttributes(p);
+    }
+
+    /** A small picture of the first page, for the preset. */
+    static Bitmap snapshot() {
+        HomeActivity a = alive.get();
+        return a == null || a.home == null ? null : a.home.snapshot();
     }
 
     @Override
@@ -158,13 +200,22 @@ public final class HomeActivity extends Activity implements Store.Listener {
             from.getLocationOnScreen(at);
             RectF in = from instanceof Cell ? ((Cell) from).icon() : new RectF(0, 0, from.getWidth(), from.getHeight());
             r = new Rect(at[0] + (int) in.left, at[1] + (int) in.top, at[0] + (int) in.right, at[1] + (int) in.bottom);
-            how = (Cfg.load(this).turbo ? ActivityOptions.makeCustomAnimation(this, 0, 0)
-                    : ActivityOptions.makeClipRevealAnimation(from, (int) in.left, (int) in.top, (int) in.width(), (int) in.height())).toBundle();
+            boolean turbo = Cfg.load(this).turbo;
+            how = (turbo ? ActivityOptions.makeCustomAnimation(this, 0, 0) : ActivityOptions.makeCustomAnimation(this, R.anim.app_in, R.anim.hold)).toBundle();
+            if (!turbo && home != null) {
+                int[] me = new int[2];
+                home.getLocationOnScreen(me);
+                RectF start = new RectF(r);
+                start.offset(-me[0], -me[1]);
+                home.launch(app, start, home.drawer.open > .5f);
+            }
         }
         try {
             ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).startMainActivity(app.name, app.user, r, how);
+            store.used(app);
         } catch (RuntimeException e) {
             Log.w("LauncherYou", "launch " + app.key, e);
+            home.rest();
             say("Не получилось открыть «" + app.label + "»");
             store.rescan();
         }
@@ -176,6 +227,18 @@ public final class HomeActivity extends Activity implements Store.Listener {
         } catch (RuntimeException e) {
             say("Не получилось открыть настройки приложения");
         }
+    }
+
+    void fix(App app) { start(new Intent(this, FixActivity.class).putExtra("key", app.key), -1); }
+
+    void copy(String s) {
+        ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("LauncherYou", s));
+        say("Скопировано: " + s);
+    }
+
+    /** Two taps switch the screen off. */
+    void lock() {
+        if (!LockService.lock()) say("Включи LauncherYou в специальных возможностях: Настройки лаунчера → Двойной тап");
     }
 
     void uninstall(App app) {
@@ -217,12 +280,14 @@ public final class HomeActivity extends Activity implements Store.Listener {
         super.onActivityResult(code, result, data);
         if (code == PICK) {
             if (result == RESULT_OK && data != null) bind(data.getParcelableExtra("provider"), data.getParcelableExtra("user"));
+            else asked = null;
         } else if (pending >= 0) {
             if (code == BIND && result == RESULT_OK) configure();
             else if (code == CONFIGURE && result == RESULT_OK) place();
             else {
                 host.deleteAppWidgetId(pending);
                 pending = -1;
+                asked = null;
             }
         }
     }
@@ -289,6 +354,16 @@ public final class HomeActivity extends Activity implements Store.Listener {
             return;
         }
         store.save();
+        if (asked != null) {
+            Bundle b = new Bundle();
+            b.putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+            try {
+                asked.accept(b);
+            } catch (RuntimeException e) {
+                Log.i("LauncherYou", "pin", e);
+            }
+            asked = null;
+        }
         home.build();
         home.goTo(i.page);
         home.post(() -> home.startResize(i));
@@ -305,10 +380,19 @@ public final class HomeActivity extends Activity implements Store.Listener {
         AppWidgetHostView v = views.get(i.widgetId);
         if (v == null) {
             AppWidgetProviderInfo info = widgets.getAppWidgetInfo(i.widgetId);
+            if (info == null) info = again(i);
             if (info == null) {
                 TextView t = home.ui.text(i.label + "\nвиджет недоступен", 14, home.ui.p.text2, false);
                 t.setGravity(Gravity.CENTER);
                 t.setBackground(home.ui.shape(home.ui.p.card, 24));
+                t.setText(i.label + "\nНажми, чтобы вернуть");
+                t.setOnClickListener(x -> {
+                    ComponentName n = provider(i);
+                    store.items.remove(i);
+                    store.save();
+                    home.build();
+                    bind(n, android.os.Process.myUserHandle());
+                });
                 return t;
             }
             try {
@@ -335,8 +419,35 @@ public final class HomeActivity extends Activity implements Store.Listener {
         v.updateAppWidgetSize(null, w, h, w, h);
     }
 
+    private static ComponentName provider(Item i) {
+        String[] p = i.key.split("/", 3);
+        return p.length < 3 ? null : new ComponentName(p[1], p[2]);
+    }
+
+    /** A widget from a preset whose number is gone gets a new one. */
+    private AppWidgetProviderInfo again(Item i) {
+        ComponentName n = provider(i);
+        if (n == null) return null;
+        int id = host.allocateAppWidgetId();
+        try {
+            if (widgets.bindAppWidgetIdIfAllowed(id, n)) {
+                AppWidgetProviderInfo info = widgets.getAppWidgetInfo(id);
+                if (info != null) {
+                    i.widgetId = id;
+                    store.save();
+                    return info;
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.i("LauncherYou", "widget again", e);
+        }
+        host.deleteAppWidgetId(id);
+        return null;
+    }
+
     void forget(Item i) {
         views.remove(i.widgetId);
+        if (Preset.uses(this, i.widgetId)) return;
         host.deleteAppWidgetId(i.widgetId);
     }
 }

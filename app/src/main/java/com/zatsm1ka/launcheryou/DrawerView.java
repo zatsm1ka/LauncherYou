@@ -1,6 +1,9 @@
 package com.zatsm1ka.launcheryou;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.text.Editable;
 import android.text.InputType;
@@ -31,7 +34,11 @@ final class DrawerView extends FrameLayout {
     private final EditText search;
     private final TextView empty;
     private final LinearLayout column;
+    private final LinearLayout often;
+    private final TextView answer;
+    private final Letters letters;
     private List<App> shown = Collections.emptyList();
+    private int bottom;
     /** 0 closed, 1 open. */
     float open;
 
@@ -40,7 +47,7 @@ final class DrawerView extends FrameLayout {
         this.a = a;
         this.ui = ui;
         this.cfg = cfg;
-        setBackgroundColor(Art.fade(ui.page(), 238));
+        setBackgroundColor(Art.fade(ui.page(), cfg.back == Cfg.SOLID ? 255 : cfg.back == Cfg.BLUR && a.blurs() && !cfg.turbo ? 150 : 238));
         setClickable(true);
         // the sheet takes the focus itself, so the keyboard waits for a touch on the search
         setFocusableInTouchMode(true);
@@ -68,6 +75,22 @@ final class DrawerView extends FrameLayout {
         lp.setMargins(ui.px(16), ui.px(12), ui.px(16), ui.px(8));
         column.addView(bar, lp);
 
+        answer = ui.text("", 26, ui.p.primary, true);
+        answer.setBackground(ui.shape(ui.p.card, 24));
+        answer.setPadding(ui.px(20), ui.px(14), ui.px(20), ui.px(14));
+        answer.setVisibility(GONE);
+        answer.setOnClickListener(v -> a.copy(answer.getTag().toString()));
+        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(-1, -2);
+        la.setMargins(ui.px(16), 0, ui.px(16), ui.px(8));
+        column.addView(answer, la);
+
+        often = ui.row();
+        often.setPadding(ui.px(8), ui.px(10), ui.px(8), ui.px(6));
+        often.setBackground(ui.shape(Art.fade(ui.p.card, 170), 26));
+        LinearLayout.LayoutParams lo = new LinearLayout.LayoutParams(-1, -2);
+        lo.setMargins(ui.px(10), 0, ui.px(10), ui.px(6));
+        column.addView(often, lo);
+
         grid = new GridView(a);
         grid.setNumColumns(cfg.drawerCols);
         grid.setSelector(new ColorDrawable(0));
@@ -83,7 +106,11 @@ final class DrawerView extends FrameLayout {
             public void onScroll(AbsListView v, int first, int count, int total) {}
         });
         FrameLayout box = new FrameLayout(a);
-        box.addView(grid, new LayoutParams(-1, -1));
+        LayoutParams lg = new LayoutParams(-1, -1);
+        letters = new Letters();
+        if (cfg.letters) lg.rightMargin = ui.px(26);
+        box.addView(grid, lg);
+        if (cfg.letters) box.addView(letters, new LayoutParams(ui.px(110), -1, Gravity.RIGHT));
         empty = ui.text("Ничего не нашлось", 17, ui.onPage(), false);
         empty.setGravity(Gravity.CENTER_HORIZONTAL);
         empty.setPadding(0, ui.px(48), 0, 0);
@@ -103,18 +130,27 @@ final class DrawerView extends FrameLayout {
         });
         search.setOnEditorActionListener((v, action, event) -> {
             if (!shown.isEmpty() && search.length() > 0) a.launch(shown.get(0), grid.getChildAt(0));
+            else if (answer.getVisibility() == VISIBLE) answer.performClick();
             return true;
         });
     }
 
     void insets(int top, int bottom) {
+        this.bottom = bottom;
         column.setPadding(0, top, 0, 0);
         grid.setPadding(ui.px(cfg.side), ui.px(4), ui.px(cfg.side), bottom + ui.px(16));
     }
 
     void fill() {
         String q = Search.plain(search.getText().toString());
-        List<App> all = Store.get(a).apps;
+        List<App> all = new ArrayList<>();
+        for (App x : Store.get(a).apps) if (!x.hidden) all.add(x);
+        String sum = Calc.count(search.getText().toString());
+        answer.setVisibility(sum == null ? GONE : VISIBLE);
+        answer.setText(sum == null ? "" : "= " + sum);
+        answer.setTag(sum);
+        habits(q.isEmpty());
+        letters.setVisibility(q.isEmpty() ? VISIBLE : GONE);
         if (q.isEmpty()) {
             shown = all;
         } else {
@@ -122,9 +158,28 @@ final class DrawerView extends FrameLayout {
             for (int rank = 0; rank < 6; rank++) for (App x : all) if (Search.best(x.search, q) == rank) out.add(x);
             shown = out;
         }
-        empty.setVisibility(shown.isEmpty() && !all.isEmpty() ? VISIBLE : GONE);
+        empty.setVisibility(shown.isEmpty() && !all.isEmpty() && sum == null ? VISIBLE : GONE);
+        letters.collect();
         adapter.notifyDataSetChanged();
         if (!q.isEmpty()) grid.setSelection(0);
+    }
+
+    /** The row of apps that are opened most. */
+    private void habits(boolean on) {
+        List<App> list = on && cfg.often ? Store.get(a).often(cfg.drawerCols) : Collections.<App>emptyList();
+        often.setVisibility(list.size() < 3 ? GONE : VISIBLE);
+        if (list.size() < 3) return;
+        while (often.getChildCount() > cfg.drawerCols) often.removeViewAt(0);
+        for (int i = 0; i < cfg.drawerCols; i++) {
+            Cell c = (Cell) often.getChildAt(i);
+            if (c == null) {
+                c = new Cell(a, cfg, true, ui.onPage(), false, true, 0);
+                c.setOnClickListener(x -> a.launch(((Cell) x).app, x));
+                often.addView(c, new LinearLayout.LayoutParams(0, c.need() + ui.px(8), 1));
+            }
+            c.setVisibility(i < list.size() ? VISIBLE : INVISIBLE);
+            if (i < list.size()) c.set(list.get(i), "");
+        }
     }
 
     /** Moves the sheet: called for every frame of the gesture. */
@@ -140,6 +195,7 @@ final class DrawerView extends FrameLayout {
         if (open == 0) {
             if (search.length() > 0) search.setText("");
             grid.setSelection(0);
+            habits(true);
         }
     }
 
@@ -160,12 +216,94 @@ final class DrawerView extends FrameLayout {
     Cell under(float x, float y) {
         int[] at = new int[2];
         grid.getLocationInWindow(at);
+        if (often.getVisibility() == VISIBLE) for (int i = 0; i < often.getChildCount(); i++) {
+            Cell v = (Cell) often.getChildAt(i);
+            int[] me = new int[2];
+            v.getLocationInWindow(me);
+            if (v.getVisibility() == VISIBLE && x >= me[0] && x < me[0] + v.getWidth() && y >= me[1] && y < me[1] + v.getHeight()) return v;
+        }
         for (int i = 0; i < grid.getChildCount(); i++) {
             View v = grid.getChildAt(i);
             float a = x - at[0], b = y - at[1];
             if (b >= 0 && a >= v.getLeft() && a < v.getRight() && b >= v.getTop() && b < v.getBottom()) return (Cell) v;
         }
         return null;
+    }
+
+    /** The alphabet at the side: a finger on a letter goes straight to it. */
+    private final class Letters extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final List<String> names = new ArrayList<>();
+        private final List<Integer> places = new ArrayList<>();
+        private int now = -1;
+
+        Letters() {
+            super(DrawerView.this.a);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        }
+
+        void collect() {
+            names.clear();
+            places.clear();
+            for (int i = 0; i < shown.size(); i++) {
+                String s = shown.get(i).label.trim();
+                String l = s.isEmpty() || !Character.isLetter(s.charAt(0)) ? "#" : s.substring(0, 1).toUpperCase(java.util.Locale.getDefault());
+                if (names.contains(l)) continue;
+                names.add(l);
+                places.add(i);
+            }
+            invalidate();
+        }
+
+        private float step() { return Math.min(ui.px(24), (getHeight() - bottom - ui.px(24)) / (float) Math.max(1, names.size())); }
+
+        private float first() { return (getHeight() - bottom - step() * names.size()) / 2; }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            if (names.size() < 2) return;
+            float step = step(), y = first(), x = getWidth() - ui.px(15);
+            paint.setColor(ui.p.card);
+            c.drawRoundRect(x - ui.px(11), y - ui.px(6), x + ui.px(11), y + step * names.size() + ui.px(6), ui.px(11), ui.px(11), paint);
+            paint.setTextSize(Math.min(ui.px(12), step * .8f));
+            for (int i = 0; i < names.size(); i++) {
+                float cy = y + step * (i + .5f);
+                if (i == now) {
+                    paint.setColor(ui.p.primary);
+                    c.drawCircle(x, cy, Math.min(ui.px(11), step / 2 + ui.px(1)), paint);
+                }
+                paint.setColor(i == now ? ui.p.onPrimary : ui.p.text2);
+                c.drawText(names.get(i), x, cy + paint.getTextSize() * .36f, paint);
+            }
+            if (now < 0 || now >= names.size()) return;
+            float r = ui.px(32), cx = ui.px(34), cy = Math.max(r, Math.min(getHeight() - r, y + step * (now + .5f)));
+            paint.setColor(ui.p.primary);
+            c.drawCircle(cx, cy, r, paint);
+            paint.setColor(ui.p.onPrimary);
+            paint.setTextSize(ui.px(32));
+            c.drawText(names.get(now), cx, cy + ui.px(11), paint);
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            boolean down = e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN;
+            if (down && e.getX() < getWidth() - ui.px(28) || names.isEmpty()) return false;
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP || e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                now = -1;
+                invalidate();
+                return true;
+            }
+            getParent().requestDisallowInterceptTouchEvent(true);
+            int n = Math.max(0, Math.min(names.size() - 1, (int) ((e.getY() - first()) / step())));
+            if (n != now) {
+                now = n;
+                grid.setSelection(places.get(n));
+                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                invalidate();
+            }
+            return true;
+        }
     }
 
     private final BaseAdapter adapter = new BaseAdapter() {
@@ -182,7 +320,7 @@ final class DrawerView extends FrameLayout {
         public View getView(int n, View old, ViewGroup to) {
             Cell v = (Cell) old;
             if (v == null) {
-                v = new Cell(a, cfg, true, ui.onPage(), false);
+                v = new Cell(a, cfg, true, ui.onPage(), false, true, 0);
                 v.setLayoutParams(new AbsListView.LayoutParams(-1, v.need() + ui.px(22)));
                 v.setOnClickListener(x -> a.launch(((Cell) x).app, x));
             }

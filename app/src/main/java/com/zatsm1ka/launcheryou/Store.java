@@ -8,11 +8,7 @@ import android.content.pm.LauncherApps;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Shader;
-import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -66,6 +62,8 @@ final class Store {
     Map<String, App> byKey = Collections.emptyMap();
     final List<Item> items = new ArrayList<>();
     boolean complete;
+    /** Grows when the layout was changed not by the screen itself. */
+    int changes;
 
     // worker thread only
     private final HashMap<String, Long> stamps = new HashMap<>();
@@ -82,10 +80,7 @@ final class Store {
         work = new Handler(t.getLooper());
         layout = new AtomicFile(new File(c.getFilesDir(), "layout.txt"));
         try {
-            for (String line : new String(layout.readFully(), "UTF-8").split("\n")) {
-                Item i = Item.read(line);
-                if (i != null) items.add(i);
-            }
+            items.addAll(read(new String(layout.readFully(), "UTF-8")));
         } catch (java.io.IOException e) {
             // the first start: the layout is made when the apps are known
         }
@@ -121,19 +116,43 @@ final class Store {
         String start = users.getSerialNumberForUser(user) + "/" + name + "/";
         boolean any = false;
         for (int i = items.size() - 1; i >= 0; i--) {
-            if (!items.get(i).key.startsWith(start)) continue;
-            items.remove(i);
+            Item x = items.get(i);
+            if (!(" " + x.key).contains(" " + start)) continue;
+            if (!x.folder || !x.leave(start, true)) items.remove(i);
             any = true;
         }
-        if (any) save();
+        if (!any) return;
+        changes++;
+        save();
     }
 
     // --- Layout
 
-    void save() {
+    static String write(List<Item> all) {
         StringBuilder b = new StringBuilder("LauncherYou 1\n");
-        for (Item i : items) b.append(i.write()).append('\n');
-        final String text = b.toString();
+        for (Item i : all) b.append(i.write()).append('\n');
+        return b.toString();
+    }
+
+    static List<Item> read(String text) {
+        List<Item> out = new ArrayList<>();
+        for (String line : text.split("\n")) {
+            Item i = Item.read(line);
+            if (i != null && out.size() < 600) out.add(i);
+        }
+        return out;
+    }
+
+    /** Another layout, from a preset. */
+    void replace(List<Item> now) {
+        items.clear();
+        items.addAll(now);
+        changes++;
+        save();
+    }
+
+    void save() {
+        final String text = write(items);
         work.post(() -> {
             FileOutputStream out = null;
             try {
@@ -210,7 +229,7 @@ final class Store {
 
     private File pictures() { return new File(new File(c.getCacheDir(), "icons"), spec); }
 
-    private static String file(String key) { return Integer.toHexString(key.hashCode()) + "-" + key.length() + ".png"; }
+    private static String file(String key, boolean menu) { return Integer.toHexString(key.hashCode()) + "-" + key.length() + (menu ? "m" : "") + ".png"; }
 
     /** The list from the last run: shown at once, checked right after. */
     private void cached() {
@@ -224,8 +243,11 @@ final class Store {
                 int a = f[0].indexOf('/'), b = f[0].indexOf('/', a + 1);
                 UserHandle user = b < 0 ? null : users.getUserForSerialNumber(Long.parseLong(f[0].substring(0, a)));
                 if (user == null) continue;
-                App app = new App(f[0], new ComponentName(f[0].substring(a + 1, b), f[0].substring(b + 1)), user, f[2]);
-                app.icon = BitmapFactory.decodeFile(new File(pictures(), file(f[0])).getPath());
+                App app = new App(f[0], new ComponentName(f[0].substring(a + 1, b), f[0].substring(b + 1)), user, f[2], Fix.load(c, f[0]));
+                app.icon = BitmapFactory.decodeFile(new File(pictures(), file(f[0], false)).getPath());
+                File other = new File(pictures(), file(f[0], true));
+                app.menu = other.exists() ? BitmapFactory.decodeFile(other.getPath()) : app.icon;
+                if (app.menu == null) app.icon = null;
                 map.put(app.key, app);
                 if (app.icon != null) stamps.put(app.key, Long.parseLong(f[1]));
             }
@@ -239,7 +261,8 @@ final class Store {
     /** Size, shape or colors have changed: the pictures are drawn again. */
     private void prepare() {
         Cfg cfg = Cfg.load(c);
-        String now = cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l");
+        String now = cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
+                + (cfg.themed || cfg.themedMenu || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.pal(c).primary) : "");
         if (now.equals(spec)) return;
         spec = now;
         stamps.clear();
@@ -257,7 +280,8 @@ final class Store {
         long from = android.os.SystemClock.elapsedRealtime();
         prepare();
         Cfg cfg = Cfg.load(c);
-        int size = cfg.iconPx(c), plate = Look.pal(c).card2;
+        int size = cfg.iconPx(c);
+        Pal pal = Look.pal(c);
         HashMap<String, App> map = new HashMap<>();
         StringBuilder text = new StringBuilder();
         boolean fresh = !scanned;
@@ -267,20 +291,33 @@ final class Store {
                 try {
                     String key = App.key(serial, info.getComponentName());
                     long stamp = info.getApplicationInfo().sourceDir == null ? 0 : new File(info.getApplicationInfo().sourceDir).lastModified();
+                    Fix fix = Fix.load(c, key);
+                    stamp = stamp * 31 + fix.look();
                     App old = known.get(key);
                     Long had = stamps.get(key);
                     App app;
                     if (old != null && old.icon != null && had != null && had == stamp) {
                         app = old;
+                        if (old.hidden != fix.hidden || !old.label.equals(fix.name.isEmpty() ? old.own : fix.name)) {
+                            fresh = true;
+                            app = new App(key, old.name, user, old.own, fix);
+                            app.icon = old.icon;
+                            app.menu = old.menu;
+                        }
                     } else {
                         fresh = true;
-                        app = new App(key, info.getComponentName(), user, String.valueOf(info.getLabel()));
-                        app.icon = draw(info, size, cfg.shape, plate, user);
-                        keep(key, app.icon);
+                        app = new App(key, info.getComponentName(), user, String.valueOf(info.getLabel()), fix);
+                        Drawable d = load(info);
+                        int home = fix.kind == Fix.SAME ? cfg.themed ? Fix.THEMED : Fix.OWN : fix.kind, menu = fix.kind == Fix.SAME ? cfg.themedMenu ? Fix.THEMED : Fix.OWN : fix.kind;
+                        app.icon = badge(Picture.draw(d, size, cfg.shape, home, fix, pal), user);
+                        app.menu = home == menu ? app.icon : badge(Picture.draw(d, size, cfg.shape, menu, fix, pal), user);
+                        keep(key, app.icon, false);
+                        if (home != menu) keep(key, app.menu, true);
+                        else new File(pictures(), file(key, true)).delete();
                         stamps.put(key, stamp);
                     }
                     map.put(key, app);
-                    text.append(key).append('\t').append(stamp).append('\t').append(app.label.replaceAll("[\\t\\r\\n]", " ")).append('\n');
+                    text.append(key).append('\t').append(stamp).append('\t').append(app.own.replaceAll("[\\t\\r\\n]", " ")).append('\n');
                 } catch (RuntimeException e) {
                     // one broken app must not leave the phone without a home screen
                     Log.e("LauncherYou", "app " + info.getComponentName(), e);
@@ -305,8 +342,8 @@ final class Store {
         }
     }
 
-    private void keep(String key, Bitmap b) {
-        try (FileOutputStream out = new FileOutputStream(new File(pictures(), file(key)))) {
+    private void keep(String key, Bitmap b, boolean menu) {
+        try (FileOutputStream out = new FileOutputStream(new File(pictures(), file(key, menu)))) {
             b.compress(Bitmap.CompressFormat.PNG, 100, out);
         } catch (java.io.IOException e) {
             Log.i("LauncherYou", "icon file", e);
@@ -327,49 +364,59 @@ final class Store {
             byKey = map;
             complete |= all;
             // pictures go to the graphics memory now, not in the first frame of the drawer
-            for (App a : list) if (a.icon != null) a.icon.prepareToDraw();
+            for (App a : list) if (a.menu != null) a.menu.prepareToDraw();
             if (all) seed();
             if (listener != null) listener.onApps(all);
         });
     }
 
-    /** Every icon gets the same plate. Old icons without layers lie on it smaller, not cut. */
-    private Bitmap draw(LauncherActivityInfo info, int size, int shape, int plate, UserHandle user) {
+    private Drawable load(LauncherActivityInfo info) {
         Drawable d = null;
         try {
             d = info.getIcon(0);
         } catch (RuntimeException | OutOfMemoryError e) {
             Log.i("LauncherYou", "icon " + info.getComponentName(), e);
         }
-        if (d == null) d = c.getPackageManager().getDefaultActivityIcon();
-        Bitmap full = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(full);
-        if (d instanceof AdaptiveIconDrawable) {
-            int more = size / 4;
-            AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
-            for (Drawable layer : new Drawable[]{a.getBackground(), a.getForeground()}) {
-                if (layer == null) continue;
-                layer.setBounds(-more, -more, size + more, size + more);
-                layer.draw(canvas);
-            }
-        } else {
-            canvas.drawColor(plate);
-            int in = Math.round(size * .17f);
-            d.setBounds(in, in, size - in, size - in);
-            d.draw(canvas);
+        return d == null ? c.getPackageManager().getDefaultActivityIcon() : d;
+    }
+
+    /** The icon as the app gives it, for the editor. */
+    Drawable raw(App app) {
+        for (LauncherActivityInfo i : launcher.getActivityList(app.name.getPackageName(), app.user)) {
+            if (i.getComponentName().equals(app.name)) return load(i);
         }
-        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        p.setShader(new BitmapShader(full, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        new Canvas(out).drawPath(Art.plate(shape, size), p);
-        full.recycle();
-        if (!user.equals(Process.myUserHandle())) {
-            Drawable badged = c.getPackageManager().getUserBadgedIcon(new BitmapDrawable(c.getResources(), out), user);
-            Bitmap two = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            badged.setBounds(0, 0, size, size);
-            badged.draw(new Canvas(two));
-            return two;
+        return c.getPackageManager().getDefaultActivityIcon();
+    }
+
+    private Bitmap badge(Bitmap b, UserHandle user) {
+        if (user.equals(Process.myUserHandle())) return b;
+        Drawable badged = c.getPackageManager().getUserBadgedIcon(new BitmapDrawable(c.getResources(), b), user);
+        Bitmap two = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+        badged.setBounds(0, 0, b.getWidth(), b.getHeight());
+        badged.draw(new Canvas(two));
+        return two;
+    }
+
+    // --- What is opened often. Counted on the phone and never leaves it
+
+    void used(App app) {
+        android.content.SharedPreferences p = c.getSharedPreferences("often", Context.MODE_PRIVATE);
+        android.content.SharedPreferences.Editor e = p.edit();
+        // old habits fade
+        for (Map.Entry<String, ?> x : p.getAll().entrySet()) {
+            float v = x.getValue() instanceof Float ? (Float) x.getValue() * .97f : 0;
+            if (v < .05f) e.remove(x.getKey());
+            else e.putFloat(x.getKey(), v);
         }
-        return out;
+        Object now = p.getAll().get(app.key);
+        e.putFloat(app.key, (now instanceof Float ? (Float) now * .97f : 0) + 1).apply();
+    }
+
+    List<App> often(int count) {
+        final Map<String, ?> all = c.getSharedPreferences("often", Context.MODE_PRIVATE).getAll();
+        List<App> out = new ArrayList<>();
+        for (App a : apps) if (!a.hidden && all.get(a.key) instanceof Float) out.add(a);
+        Collections.sort(out, (a, b) -> Float.compare((Float) all.get(b.key), (Float) all.get(a.key)));
+        return out.size() > count ? out.subList(0, count) : out;
     }
 }

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LauncherYou</string>
+    <string name="lock_about">Гасит экран по двойному тапу на рабочем столе. Ничего не читает и не собирает.</string>
 </resources>

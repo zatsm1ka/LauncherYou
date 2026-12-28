@@ -4,9 +4,9 @@ package com.zatsm1ka.launcheryou;
 final class Item {
     static final int DOCK = -1;
 
-    boolean widget;
+    boolean widget, folder;
     int page, x, y, w = 2, h = 2;
-    /** Apps: profile number / package / activity. Widgets: profile number / provider. */
+    /** Apps: profile number / package / activity. Widgets: profile number / provider. Folders: keys of the apps through a space. */
     String key = "";
     String label = "";
     int widgetId;
@@ -27,6 +27,31 @@ final class Item {
         return i;
     }
 
+    /** Keys of the apps in a folder, or the only one. */
+    String[] keys() { return key.isEmpty() ? new String[0] : key.split(" "); }
+
+    void join(Item other) {
+        folder = true;
+        if (label.isEmpty() || !key.contains(" ")) label = "Папка";
+        for (String k : other.keys()) if (!(" " + key + " ").contains(" " + k + " ")) key += " " + k;
+    }
+
+    /** A folder with one app becomes this app again. @return false when nothing is left */
+    boolean leave(String gone, boolean start) {
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (String k : keys()) {
+            if (start ? k.startsWith(gone) : k.equals(gone)) continue;
+            b.append(n++ == 0 ? "" : " ").append(k);
+        }
+        key = b.toString();
+        if (n < 2) {
+            folder = false;
+            label = "";
+        }
+        return n > 0;
+    }
+
     void at(int page, int x, int y) {
         this.page = page;
         this.x = x;
@@ -39,17 +64,18 @@ final class Item {
     }
 
     String write() {
-        return (widget ? "w" : "a") + '\t' + page + '\t' + x + '\t' + y + '\t' + w + '\t' + h + '\t' + widgetId + '\t' + key + '\t'
+        return (widget ? "w" : folder ? "f" : "a") + '\t' + page + '\t' + x + '\t' + y + '\t' + w + '\t' + h + '\t' + widgetId + '\t' + key + '\t'
                 + label.replaceAll("[\\t\\r\\n]", " ");
     }
 
     /** @return null for a line that is not an item */
     static Item read(String line) {
         String[] f = line.split("\t", -1);
-        if (f.length < 9 || !f[0].equals("a") && !f[0].equals("w")) return null;
+        if (f.length < 9 || !f[0].matches("[awf]")) return null;
         try {
             Item i = app(f[7], f[8]);
             i.widget = f[0].equals("w");
+            i.folder = f[0].equals("f");
             i.at(Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]));
             i.w = Integer.parseInt(f[4]);
             i.h = Integer.parseInt(f[5]);

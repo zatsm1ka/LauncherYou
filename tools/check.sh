@@ -24,18 +24,20 @@ for n in range(0, len(s), 3000): print('SHOT', sys.argv[1], s[n:n + 3000])
 PY
 }
 # нажать на надпись
-press() {
+where() {
   $A shell uiautomator dump /sdcard/u.xml >/dev/null; $A exec-out cat /sdcard/u.xml > u.xml
-  XY=$(python3 - "$1" <<'PY'
+  python3 - "$1" <<'PY'
 import re, sys
 for t in re.findall(r'<node [^>]*>', open('u.xml', encoding='utf-8', errors='replace').read()):
     names = [re.search(k + r'="([^"]*)"', t) for k in (' text', 'content-desc', 'hint')]
     if any(n and re.fullmatch(sys.argv[1], n[1], re.I) for n in names):
-        a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', t).groups()); print((a + c) // 2, (b + d) // 2); break
+        a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', t).groups())
+        if c > a and d > b: print((a + c) // 2, (b + d) // 2); break
 PY
-)
-  echo "нажимаю: $1 → $XY"; [ -n "$XY" ] && $A shell input tap $XY
 }
+press() { XY=$(where "$1"); echo "нажимаю: $1 → $XY"; [ -n "$XY" ] && $A shell input tap $XY; }
+# пролистать вниз, пока надпись не появится
+find() { for n in 1 2 3 4 5 6 7 8; do [ -n "$(where "$1")" ] && return; sw 50 75 50 45 500 1; done; }
 S=$($A shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); W=${S%x*}; H=${S#*x}
 sw() { $A shell input swipe $((W * $1 / 100)) $((H * $2 / 100)) $((W * $3 / 100)) $((H * $4 / 100)) ${5:-250}; sleep ${6:-2}; }
 hold() { sw $1 $2 $1 $2 900 2; }
@@ -57,9 +59,21 @@ $A shell input tap $((W / 2)) $((H * 30 / 100)); sleep 3; press "Create|Allow|С
 $A shell input tap $((W / 2)) $((H * 80 / 100)); sleep 1
 # иконку из нижнего ряда на середину экрана
 $A shell input draganddrop $((W * 12 / 100)) $((H * 93 / 100)) $((W * 60 / 100)) $((H * 55 / 100)) 1800; sleep 3; shot drag
+# папка: одна иконка на другую
+D1=$(where "Calendar"); D2=$(where "Gallery|Photos"); echo "папка: $D1 → $D2"
+$A shell input draganddrop $D1 $D2 1800; sleep 3; shot folder1
+press "Папка.*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
+hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
+XY=$(where "Settings"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Настроить иконку"; sleep 3; press "Акцент"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1
-press "Столбцы: больше"; sleep 1; press "Строки: больше"; sleep 1; sw 50 80 50 30 400; press "Печенька"; sleep 1; shot settings2
-$A shell input keyevent 3; sleep 5; shot home2
+press "Открыть"; sleep 3; shot presets1
+find "Применить: Material You"; press "Применить: Material You"; sleep 3; shot presets2
+$A shell input keyevent 3; sleep 5; shot themed
+sw 50 70 50 25; shot themeddrawer; $A shell input tap $((W / 2)) $((H * 8 / 100)); sleep 2; $A shell input text "12*3.5"; sleep 2; shot calc; $A shell input keyevent 3; sleep 2
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Открыть"; sleep 2; find "Применить: Всё под рукой"; press "Применить: Всё под рукой"; sleep 3
+$A shell input keyevent 3; sleep 4; shot dense; sw 50 70 50 25; shot letters; $A shell input keyevent 3; sleep 2
+# запуск и возврат: кадры по дороге
+XY=$(where "Settings"); $A shell input tap $XY; $A shell screencap -p /sdcard/a1.png; sleep 3; $A exec-out cat /sdcard/a1.png > s.png; python3 -c "from PIL import Image; Image.open('s.png')" && { $A shell input keyevent 3; $A shell screencap -p /sdcard/a2.png; sleep 3; shot home2; }
 $A shell am force-stop $P; $A shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME | grep -E "TotalTime|Activity"; sleep 1; shot restart
 echo "память:"; $A shell dumpsys meminfo $P | grep -E "TOTAL( PSS)?:|TOTAL " | head -2
 finish 0

@@ -56,6 +56,18 @@ public final class SettingsActivity extends Activity {
         }
 
         card = ui.card(body);
+        ui.section(card, "Пресеты");
+        ui.text(card, "Готовые виды экрана и свои, с превью.");
+        card.addView(ui.button("Открыть", true, v -> open(new Intent(this, PresetsActivity.class))), Ui.gap(ui.px(14)));
+
+        card = ui.card(body);
+        ui.section(card, "Анимации");
+        ui.chips(card, new String[]{"Мягкие", "Пружинистые", "Быстрые"}, c.motion, n -> set("motion", n));
+        label(card, "Турбо");
+        yes(card, "turbo", c.turbo);
+        ui.hint(card, "Турбо отключает анимации, тени и размытие. Для совсем слабых телефонов.");
+
+        card = ui.card(body);
         ui.section(card, "Сетка рабочего стола");
         step(card, "Столбцы", "cols", c.cols, 3, 7);
         step(card, "Строки", "rows", c.rows, 4, 9);
@@ -70,18 +82,40 @@ public final class SettingsActivity extends Activity {
         bar(card, "Размер", "icon", c.icon, 60, 130, "%");
         label(card, "Форма");
         ui.chips(card, new String[]{"Круг", "Квадрат", "Печенька"}, c.shape, n -> set("shape", n));
+        label(card, "Тематические, в цвет обоев");
+        yes(card, "themed", c.themed);
+        label(card, "Тематические в меню приложений");
+        yes(card, "themedMenu", c.themedMenu);
+        ui.hint(card, "Странная иконка? Задержи на ней палец и выбери «Настроить иконку».");
         label(card, "Подписи");
         yes(card, "labels", c.labels);
         if (c.labels) bar(card, "Размер подписи", "text", c.text, 10, 17, "");
 
         card = ui.card(body);
         ui.section(card, "Меню приложений");
-        step(card, "Столбцы", "drawerCols", c.drawerCols, 3, 7);
+        step(card, "Столбцы в меню", "drawerCols", c.drawerCols, 3, 7);
+        label(card, "Фон");
+        ui.chips(card, new String[]{"Размытие", "Цвет", "Сплошной"}, c.back, n -> set("back", n));
+        boolean can = android.os.Build.VERSION.SDK_INT >= 31 && getWindowManager().isCrossWindowBlurEnabled();
+        if (!can) ui.hint(card, "На этом телефоне размытие отключено системой, вместо него будет цвет.");
+        label(card, "Частые приложения сверху");
+        yes(card, "often", c.often);
+        label(card, "Буквы сбоку");
+        yes(card, "letters", c.letters);
+        card.addView(ui.button("Скрытые приложения", false, v -> open(new Intent(this, HiddenActivity.class))), Ui.gap(ui.px(16)));
 
         card = ui.card(body);
-        ui.section(card, "Турбо");
-        yes(card, "turbo", c.turbo);
-        ui.hint(card, "Без анимаций и теней. Включи, если телефон совсем слабый.");
+        ui.section(card, "Жесты на рабочем столе");
+        label(card, "Свайп вниз открывает шторку");
+        yes(card, "shade", c.shade);
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            label(card, "Двойной тап гасит экран");
+            yes(card, "lock", c.lock);
+            if (c.lock && !LockService.ready()) {
+                ui.hint(card, "Остался один шаг: включи LauncherYou в специальных возможностях. Он умеет там только гасить экран, содержимое экрана не видит. Если Android пишет «Доступ ограничен», открой страницу приложения, нажми три точки и выбери «Разрешить ограниченные настройки».");
+                card.addView(ui.button("Включить", true, v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), Ui.gap(ui.px(12)));
+            }
+        }
 
         card = ui.card(body);
         ui.section(card, "Жесты или 3 кнопки");

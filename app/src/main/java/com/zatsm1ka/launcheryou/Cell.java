@@ -10,35 +10,54 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
 
-/** An app icon with its name. One view, one bitmap, one line of text: nothing to measure while scrolling. */
+import java.util.List;
+
+/** An app or a folder with its name. One view, ready pictures, one line of text: nothing to measure while scrolling. */
 final class Cell extends View {
-    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
+    private final RectF rect = new RectF(), small = new RectF();
     private final float dp;
-    private final boolean labels;
-    private final int size;
+    private final boolean labels, menu;
+    private final int size, plate, shape;
+    private final Spring press;
+    private final boolean turbo;
     App app;
+    private List<App> folder;
     private String label = "", shown = "";
     private float cut = -1;
 
-    /** @param color of the name; on the wallpaper it also gets a soft shadow */
-    Cell(Context c, Cfg cfg, boolean labels, int color, boolean wall) {
+    /** @param color of the name; on the wallpaper it also gets a soft shadow
+     *  @param menu pictures of the drawer, they may have another style */
+    Cell(Context c, Cfg cfg, boolean labels, int color, boolean wall, boolean menu, int plate) {
         super(c);
         dp = getResources().getDisplayMetrics().density;
         this.labels = labels && cfg.labels;
+        this.menu = menu;
+        this.plate = plate;
+        turbo = cfg.turbo;
+        shape = cfg.shape;
         size = cfg.iconPx(c);
         text.setTextSize(cfg.text * dp);
         text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         text.setTextAlign(Paint.Align.CENTER);
         text.setColor(color);
         if (wall && !cfg.turbo && Tone.lch(color)[0] > 50) text.setShadowLayer(3 * dp, 0, dp, 0x90000000);
+        press = new Spring(.32f, .55f, 1, v -> {
+            setScaleX(v);
+            setScaleY(v);
+        });
     }
 
-    void set(App app, String label) {
+    void set(App app, String label) { set(app, null, app == null ? label : app.label); }
+
+    void folder(List<App> apps, String label) { set(null, apps, label); }
+
+    private void set(App app, List<App> folder, String label) {
         this.app = app;
-        this.label = app == null ? label : app.label;
-        setContentDescription(this.label);
+        this.folder = folder;
+        this.label = label;
+        setContentDescription(folder == null ? label : "Папка " + label);
         cut = -1;
         invalidate();
     }
@@ -54,11 +73,28 @@ final class Cell extends View {
         return rect;
     }
 
+    private Bitmap of(App a) { return a == null ? null : menu ? a.menu : a.icon; }
+
     @Override
     protected void onDraw(Canvas c) {
         RectF r = icon();
-        Bitmap b = app == null ? null : app.icon;
-        if (b != null) {
+        Bitmap b = of(app);
+        if (folder != null) {
+            paint.setColor(plate);
+            c.save();
+            c.translate(r.left, r.top);
+            c.drawPath(Art.plate(shape == 2 ? 1 : shape, r.width()), paint);
+            c.restore();
+            paint.setColor(0xFF000000);
+            float s = r.width() * .29f, gap = r.width() * .055f;
+            for (int i = 0; i < Math.min(4, folder.size()); i++) {
+                Bitmap one = of(folder.get(i));
+                if (one == null) continue;
+                float x = r.centerX() + (i % 2 == 0 ? -s - gap / 2 : gap / 2), y = r.centerY() + (i < 2 ? -s - gap / 2 : gap / 2);
+                small.set(x, y, x + s, y + s);
+                c.drawBitmap(one, null, small, paint);
+            }
+        } else if (b != null) {
             c.drawBitmap(b, null, r, paint);
         } else {
             paint.setColor(0x55808080);
@@ -78,6 +114,14 @@ final class Cell extends View {
     public void setPressed(boolean on) {
         boolean was = isPressed();
         super.setPressed(on);
-        if (was != on) animate().scaleX(on ? .92f : 1).scaleY(on ? .92f : 1).setDuration(90).start();
+        if (was == on || turbo) return;
+        press.value = getScaleX();
+        press.to(on ? .86f : 1, 0);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (press.running()) press.set(1);
     }
 }
