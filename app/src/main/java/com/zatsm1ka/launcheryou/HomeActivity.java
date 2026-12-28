@@ -51,7 +51,6 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
         store = Store.get(this);
         widgets = AppWidgetManager.getInstance(this);
         host = new AppWidgetHost(this, 1024);
@@ -86,6 +85,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
             return in;
         });
         setContentView(home);
+        // after the content: the theme is read there and would switch the strip under the buttons on again
+        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
         home.bars();
         home.requestApplyInsets();
     }

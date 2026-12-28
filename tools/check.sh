@@ -13,8 +13,8 @@ finish() {
   if grep -q "Process: $P" log.txt; then echo "::error::Приложение упало"; exit 1; fi
   exit "$1"
 }
-shot() {
-  $A exec-out screencap -p > s.png
+shot() { $A exec-out screencap -p > s.png; shot2 "$1"; }
+shot2() {
   python3 - "$1" <<'PY' || { echo "::warning::Эмулятор отключился на шаге $1, дальше не проверено"; exit 0; }
 import base64, io, sys
 from PIL import Image
@@ -60,11 +60,11 @@ $A shell input tap $((W / 2)) $((H * 80 / 100)); sleep 1
 # иконку из нижнего ряда на середину экрана
 $A shell input draganddrop $((W * 12 / 100)) $((H * 93 / 100)) $((W * 60 / 100)) $((H * 55 / 100)) 1800; sleep 3; shot drag
 # папка: одна иконка на другую
-D1=$(where "Calendar"); D2=$(where "Gallery|Photos"); echo "папка: $D1 → $D2"
+D1=$(where "Settings"); D2=$(where "Gallery|Photos"); echo "папка: $D1 → $D2"
 $A shell input draganddrop $D1 $D2 1800; sleep 3; shot folder1
 press "Папка.*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
 hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
-XY=$(where "Settings"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Настроить иконку"; sleep 3; press "Акцент"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
+XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Настроить иконку"; sleep 3; press "Акцент"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1
 press "Открыть"; sleep 3; shot presets1
 find "Применить: Material You"; press "Применить: Material You"; sleep 3; shot presets2
@@ -73,7 +73,11 @@ sw 50 70 50 25; shot themeddrawer; $A shell input tap $((W / 2)) $((H * 8 / 100)
 $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Открыть"; sleep 2; find "Применить: Всё под рукой"; press "Применить: Всё под рукой"; sleep 3
 $A shell input keyevent 3; sleep 4; shot dense; sw 50 70 50 25; shot letters; $A shell input keyevent 3; sleep 2
 # запуск и возврат: кадры по дороге
-XY=$(where "Settings"); $A shell input tap $XY; $A shell screencap -p /sdcard/a1.png; sleep 3; $A exec-out cat /sdcard/a1.png > s.png; python3 -c "from PIL import Image; Image.open('s.png')" && { $A shell input keyevent 3; $A shell screencap -p /sdcard/a2.png; sleep 3; shot home2; }
+take() { $A exec-out cat /sdcard/$1.png > s.png; shot2 $1; }
+XY=$(where "Camera"); $A shell "input tap $XY; screencap -p /sdcard/l1.png; screencap -p /sdcard/l2.png"; sleep 3; take l1; take l2
+$A shell "input keyevent 3; screencap -p /sdcard/b1.png; screencap -p /sdcard/b2.png"; sleep 2; take b1; take b2
+XY=$(where "Папка.*"); $A shell "input tap $XY; screencap -p /sdcard/f1.png"; sleep 1; take f1; $A shell input keyevent 4; sleep 1
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Открыть"; sleep 2; sw 50 75 50 40 500 2; shot presets3
 $A shell am force-stop $P; $A shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME | grep -E "TotalTime|Activity"; sleep 1; shot restart
 echo "память:"; $A shell dumpsys meminfo $P | grep -E "TOTAL( PSS)?:|TOTAL " | head -2
 finish 0

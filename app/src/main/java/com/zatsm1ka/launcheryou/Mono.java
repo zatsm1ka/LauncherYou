@@ -60,39 +60,39 @@ final class Mono {
 
     static int light(int c) { return (30 * (c >> 16 & 255) + 59 * (c >> 8 & 255) + 11 * (c & 255)) / 100; }
 
-    /** The strongest parts become solid. A drawing that covers everything is shown by its light and shade. */
+    /** The strongest parts become solid. */
     private static int[] stretch(int[] v, int[] picture) {
-        int[] count = new int[256];
-        for (int x : v) count[x]++;
-        int all = 0, top = 255;
-        for (int x : v) if (x > 24) all++;
-        if (all < v.length / 200) return shade(picture);
-        for (int left = all / 5; top > 40 && (left -= count[top]) > 0; ) top--;
-        long sum = 0;
-        int[] out = new int[v.length];
-        for (int i = 0; i < v.length; i++) {
-            int x = Math.min(255, Math.max(0, v[i] - 10) * 255 / Math.max(1, top - 10));
-            out[i] = x;
-            sum += x;
+        int[] out = pull(v);
+        if (out == null || heavy(out)) {
+            // the drawing covers the whole plate: count from the color at its edge instead
+            int n = (int) Math.round(Math.sqrt(picture.length)), back = edge(picture, n, 0, 0, n - 1, n - 1);
+            int[] far = new int[v.length];
+            for (int i = 0; i < v.length; i++) far[i] = far(picture[i], back) * (picture[i] >>> 24) / 255;
+            int[] two = pull(far);
+            if (two != null && !(out != null && heavy(two))) out = two;
+            else if (out == null) out = two == null ? new int[v.length] : two;
         }
-        return sum > 168L * v.length ? shade(picture) : out;
+        return out;
     }
 
-    private static int[] shade(int[] p) {
-        int lo = 255, hi = 0;
+    private static boolean heavy(int[] v) {
         long sum = 0;
-        for (int c : p) {
-            int l = light(c);
-            lo = Math.min(lo, l);
-            hi = Math.max(hi, l);
-            sum += l;
+        for (int x : v) sum += x;
+        return sum > 128L * v.length;
+    }
+
+    /** @return null when there is almost nothing to see */
+    private static int[] pull(int[] v) {
+        int[] count = new int[256];
+        int all = 0, top = 255;
+        for (int x : v) {
+            count[x]++;
+            if (x > 24) all++;
         }
-        boolean bright = sum / p.length > (lo + hi) / 2;
-        int[] out = new int[p.length];
-        for (int i = 0; i < p.length; i++) {
-            int l = (light(p[i]) - lo) * 255 / Math.max(1, hi - lo);
-            out[i] = (bright ? 255 - l : l) * (p[i] >>> 24) / 255;
-        }
+        if (all < v.length / 100) return null;
+        for (int left = all / 5; top > 40 && (left -= count[top]) > 0; ) top--;
+        int[] out = new int[v.length];
+        for (int i = 0; i < v.length; i++) out[i] = Math.min(255, Math.max(0, v[i] - 10) * 255 / Math.max(1, top - 10));
         return out;
     }
 }

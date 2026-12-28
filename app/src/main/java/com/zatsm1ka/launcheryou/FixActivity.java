@@ -60,6 +60,7 @@ public final class FixActivity extends Activity {
             one.addView(v, new LinearLayout.LayoutParams(ui.px(104), ui.px(104)));
             TextView t = ui.text(i == 0 ? "Как у всех" : "Сейчас", 15, ui.p.text2, true);
             t.setPadding(0, ui.px(10), 0, 0);
+            t.setGravity(Gravity.CENTER);
             one.addView(t);
             row.addView(one, new LinearLayout.LayoutParams(0, -2, 1));
             now = v;

@@ -147,6 +147,9 @@ public final class WidgetsActivity extends Activity {
                 card.setPadding(ui.px(18), ui.px(16), ui.px(18), ui.px(16));
                 ImageView i = new ImageView(WidgetsActivity.this);
                 i.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                double[] l = Tone.lch(ui.p.primary);
+                i.setBackground(ui.shape(Tone.of(ui.p.dark ? 34 : 70, Math.min(l[1], 26), l[2]), 18));
+                i.setPadding(ui.px(10), ui.px(10), ui.px(10), ui.px(10));
                 card.addView(i, new LinearLayout.LayoutParams(-1, ui.px(140)));
                 TextView name = ui.text("", 17, ui.p.text, true);
                 name.setGravity(Gravity.CENTER_HORIZONTAL);

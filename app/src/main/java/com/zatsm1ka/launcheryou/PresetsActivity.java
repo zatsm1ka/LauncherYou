@@ -91,8 +91,11 @@ public final class PresetsActivity extends Activity {
     private void grid(LinearLayout to, List<Preset> all) {
         LinearLayout row = null;
         for (int i = 0; i < all.size(); i++) {
-            if (i % 2 == 0) to.addView(row = ui.row(), Ui.gap(ui.px(12)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+            if (i % 2 == 0) {
+                to.addView(row = ui.row(), Ui.gap(ui.px(12)));
+                row.setGravity(Gravity.TOP);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % 2 == 1) lp.leftMargin = ui.px(12);
             row.addView(card(all.get(i)), lp);
         }

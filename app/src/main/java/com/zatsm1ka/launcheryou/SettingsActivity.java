@@ -62,7 +62,7 @@ public final class SettingsActivity extends Activity {
 
         card = ui.card(body);
         ui.section(card, "Анимации");
-        ui.chips(card, new String[]{"Мягкие", "Пружинистые", "Быстрые"}, c.motion, n -> set("motion", n));
+        ui.chips(card, new String[]{"Мягкие", "Упругие", "Быстрые"}, c.motion, n -> set("motion", n));
         label(card, "Турбо");
         yes(card, "turbo", c.turbo);
         ui.hint(card, "Турбо отключает анимации, тени и размытие. Для совсем слабых телефонов.");
