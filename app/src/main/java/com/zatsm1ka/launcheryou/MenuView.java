@@ -25,15 +25,15 @@ final class MenuView extends FrameLayout {
         addView(card, new LayoutParams(ui.px(236), -2));
         Cfg cfg = Cfg.load(ui.a);
         turbo = cfg.turbo;
-        spring = new Spring(cfg.motion == 2 ? .24f : .34f, cfg.motion == 1 ? .72f : 1, 0, this::step);
+        spring = new Spring(cfg.motion == 2 ? .20f : .27f, 1, 0, this::step);
     }
 
     private final boolean turbo;
 
     private void step(float v) {
-        card.setScaleX(.35f + .65f * v);
-        card.setScaleY(.35f + .65f * v);
-        card.setAlpha(Math.max(0, Math.min(1, v * 2)));
+        card.setScaleX(.5f + .5f * v);
+        card.setScaleY(.5f + .5f * v);
+        card.setAlpha(Math.max(0, Math.min(1, v * 3)));
         HomeView.fast(card, v != 1);
     }
 

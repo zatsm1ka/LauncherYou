@@ -88,8 +88,9 @@ final class HomeView extends FrameLayout {
         drawer = new DrawerView(a, ui, cfg);
         over = new Over();
         drawer.setVisibility(INVISIBLE);
-        paging = cfg.spring(0, this::move);
-        sheet = cfg.spring(0, this::open);
+        // pages stop without a bounce, the sheet too: as in Launcher3
+        paging = new Spring(cfg.swing(), 1, 0, this::move);
+        sheet = new Spring(cfg.swing() * .9f, 1, 0, this::open);
         shuffle = cfg.spring(0, this::shuffled);
         zoom = new Spring(.46f, .62f, 1, k -> depth());
         lift = new Spring(.3f, .6f, 1, k -> over.invalidate());
@@ -336,13 +337,7 @@ final class HomeView extends FrameLayout {
             PageView p = pages.get(i);
             float x = (i - at) * w;
             p.setTranslationX(x);
-            if (!cfg.turbo) {
-                float off = w == 0 ? 0 : Math.min(1, Math.abs(x) / w);
-                p.setScaleX(1 - .10f * off);
-                p.setScaleY(1 - .10f * off);
-                p.setAlpha(1 - .55f * off);
-                fast(p, off > 0 && off < 1);
-            }
+            if (!cfg.turbo) fast(p, Math.abs(x) > 0 && Math.abs(x) < w);
             int now = Math.abs(x) < w || w == 0 ? VISIBLE : INVISIBLE;
             if (p.getVisibility() != now) p.setVisibility(now);
         }
@@ -372,8 +367,10 @@ final class HomeView extends FrameLayout {
 
     /** The home screen goes a little away while something lies above it. */
     private void depth() {
-        float far = cfg.turbo ? 0 : Math.max(drawer.open, folder == null ? 0 : folder.open);
-        float k = (1 - .075f * far) * zoom.value, alpha = Math.max(0, 1 - 1.25f * far);
+        float in = folder == null ? 0 : folder.open;
+        // under the sheet the screen steps back a little, gets darker and is gone at two fifths of the way
+        float k = cfg.turbo ? 1 : (1 - .03f * Math.min(1, drawer.open / .4f) - .04f * in) * zoom.value;
+        float alpha = drawer.open >= .4f ? 0 : cfg.turbo ? 1 : (1 - .85f * in) * shine();
         for (View v : new View[]{pager, dock}) {
             if (v == null) continue;
             // both turn around the middle of the screen, so they move as one
@@ -389,11 +386,18 @@ final class HomeView extends FrameLayout {
     /** The screen comes from a little further away and swings into its place. */
     private void swing() {
         zoom.stop();
-        zoom.value = .88f;
-        zoom.tune(cfg.motion == 2 ? .32f : .50f, cfg.motion == 0 ? .82f : .62f);
+        zoom.value = FAR;
+        back = true;
+        zoom.tune(cfg.motion == 2 ? .30f : .444f, cfg.motion == 0 ? 1 : .70f);
         depth();
-        zoom.to(1, 0);
+        zoom.to(1, 0, () -> back = false);
     }
+
+    private static final float FAR = .90f;
+    private boolean back;
+
+    /** On the way back the screen also comes out of the dark. */
+    private float shine() { return back ? Math.max(0, Math.min(1, (zoom.value - FAR) / (1 - FAR) * 1.6f)) : 1; }
 
     /** Dark or light system icons, whichever is readable now. */
     void bars() {
@@ -445,6 +449,7 @@ final class HomeView extends FrameLayout {
         if (shuffle.running()) shuffle.set(0);
         if (drawer.open > 0) open(0);
         // no pictures of the screen are kept in memory while an app is open
+        back = false;
         zoom.stop();
         zoom.value = 1;
         depth();
@@ -462,8 +467,16 @@ final class HomeView extends FrameLayout {
         endLaunch();
         above = app.key;
         aboveIcon = menu ? app.menu : app.icon;
-        zoom.tune(.34f, 1);
-        zoom.to(.92f, 0);
+        back = false;
+        zoom.tune(.35f, 1);
+        zoom.to(.97f, 0);
+        // where it will go when it is closed
+        Cell to = home(app.key);
+        if (to == null) a.aim(.5f, .94f);
+        else {
+            RectF r = place(to);
+            a.aim(r.centerX() / Math.max(1, getWidth()), r.centerY() / Math.max(1, getHeight()));
+        }
         // the app did not come: the screen returns
         final String mine = above;
         postDelayed(() -> { if (mine.equals(above) && hasWindowFocus()) calm(); }, 3000);
@@ -472,6 +485,7 @@ final class HomeView extends FrameLayout {
     /** Nothing lies above. */
     void calm() {
         above = null;
+        back = false;
         endLaunch();
         zoom.stop();
         zoom.value = 1;
@@ -495,6 +509,14 @@ final class HomeView extends FrameLayout {
             launch.close(home(key));
         }
         swing();
+    }
+
+    /** The icon of this cell in this view, without any movement. */
+    private RectF place(Cell c) {
+        View p = (View) c.getParent();
+        RectF r = new RectF(c.icon());
+        r.offset(c.getLeft() + p.getLeft(), c.getTop() + (p == dock ? dock.getTop() : pager.getTop()));
+        return r;
     }
 
     /** The icon of this app on the screen now, alone or in a folder. */
@@ -526,18 +548,20 @@ final class HomeView extends FrameLayout {
         private final Bitmap icon;
         private final RectF from = new RectF(), to = new RectF(), now = new RectF(), at = new RectF();
         private boolean lost;
-        private final Spring spring = new Spring(cfg.motion == 2 ? .26f : .38f, 1, 1, v -> invalidate());
+        private final Spring spring = new Spring(cfg.motion == 2 ? .32f : .444f, cfg.motion == 0 ? 1 : .80f, 1, v -> invalidate());
+        private final int body;
 
         Launch(Bitmap icon) {
             super(a);
             this.icon = icon;
+            // the plate of the icon itself: the card turns into it without a seam
+            int c = icon == null ? 0 : icon.getPixel(icon.getWidth() / 2, Math.round(icon.getHeight() * .09f));
+            body = c >>> 24 < 200 ? ui.p.card : c | 0xFF000000;
         }
 
         void close(Cell cell) {
             if (cell != null) {
-                View p = (View) cell.getParent();
-                from.set(cell.icon());
-                from.offset(cell.getLeft() + p.getLeft(), cell.getTop() + (p == dock ? dock.getTop() : pager.getTop()));
+                from.set(place(cell));
                 // a folder stays: the app melts into it
                 lost = ((Item) cell.getTag()).folder;
                 if (!lost) {
@@ -555,16 +579,18 @@ final class HomeView extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas c) {
-            // the icon swings together with the screen it stands on
-            float v = Math.max(0, Math.min(1, spring.value)), w = getWidth(), h = getHeight(), z = zoom.value;
+            // the icon swings together with the screen it stands on; past the end it is a little smaller for a moment
+            float v = Math.max(-.12f, Math.min(1, spring.value)), w = getWidth(), h = getHeight(), z = zoom.value;
             to.set(w / 2 + (from.left - w / 2) * z, h / 2 + (from.top - h / 2) * z, w / 2 + (from.right - w / 2) * z, h / 2 + (from.bottom - h / 2) * z);
             now.set(to.left * (1 - v), to.top * (1 - v), to.right + (w - to.right) * v, to.bottom + (h - to.bottom) * v);
-            float r = Math.min(now.width(), now.height()) / 2 * (1 - v) + px(30) * v;
-            paint.setColor(Art.fade(ui.page(), Math.round(255 * Math.min(1, v * 3.2f))));
-            c.drawRoundRect(now, r, r, paint);
+            if (v > 0) {
+                float r = Math.min(now.width(), now.height()) / 2 * (1 - v) + px(30) * v;
+                paint.setColor(Art.fade(body, Math.round(255 * Math.min(1, v * 6))));
+                c.drawRoundRect(now, r, r, paint);
+            }
             if (icon == null) return;
             float s = to.width() + (px(104) - to.width()) * v;
-            paint.setColor(Art.fade(0xFF000000, lost ? Math.round(255 * Math.min(1, v * 2)) : 255));
+            paint.setColor(Art.fade(0xFF000000, lost ? Math.round(255 * Math.max(0, Math.min(1, v * 2))) : 255));
             at.set(now.centerX() - s / 2, now.centerY() - s / 2, now.centerX() + s / 2, now.centerY() + s / 2);
             c.drawBitmap(icon, null, at, paint);
         }

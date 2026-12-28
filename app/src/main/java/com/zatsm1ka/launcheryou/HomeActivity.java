@@ -145,7 +145,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
 
     void blur(float v) {
         if (!blurs()) return;
-        int r = Math.round(Math.min(1, v * 1.2f) * 4) * 16;
+        int r = Math.round(Math.min(1, v / .4f) * 4) * 16;
         if (r == blurred) return;
         blurred = r;
         android.view.WindowManager.LayoutParams p = getWindow().getAttributes();
@@ -224,6 +224,16 @@ public final class HomeActivity extends Activity implements Store.Listener {
         else home.postDelayed(() -> { if (home.launching()) go(app, r, turbo); }, wait);
     }
 
+    private static final int COLS = 11, ROWS = 15;
+
+    /** The next closing window goes to this point of the screen. Android takes the movement from the style of our window. */
+    void aim(float x, float y) {
+        int cx = Math.max(0, Math.min(COLS - 1, Math.round((x - .06f) / .88f * (COLS - 1)))), cy = Math.max(0, Math.min(ROWS - 1, Math.round((y - .06f) / .88f * (ROWS - 1))));
+        android.content.res.TypedArray all = getResources().obtainTypedArray(R.array.windows);
+        getWindow().setWindowAnimations(all.getResourceId(cy * COLS + cx, R.style.HomeWindow));
+        all.recycle();
+    }
+
     private void go(App app, Rect r, boolean turbo) {
         ActivityOptions how;
         if (turbo) {
@@ -231,10 +241,11 @@ public final class HomeActivity extends Activity implements Store.Listener {
         } else if (r.isEmpty()) {
             how = ActivityOptions.makeCustomAnimation(this, R.anim.app_in, R.anim.hold);
         } else {
-            // the window itself opens out of the icon
+            // the window itself grows out of the icon, in its own proportions
             int[] me = new int[2];
             home.getLocationOnScreen(me);
-            how = ActivityOptions.makeClipRevealAnimation(home, r.left - me[0], r.top - me[1], r.width(), r.height());
+            int tall = Math.round(r.width() * home.getHeight() / (float) Math.max(1, home.getWidth()));
+            how = ActivityOptions.makeScaleUpAnimation(home, r.left - me[0], r.centerY() - tall / 2 - me[1], r.width(), tall);
         }
         try {
             ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).startMainActivity(app.name, app.user, r.isEmpty() ? null : r, how.toBundle());

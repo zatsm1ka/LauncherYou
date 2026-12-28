@@ -20,3 +20,5 @@
 Чистая Java без библиотек. `Grid` и `Item` раскладка, `Store` приложения и готовые картинки иконок, `HomeView` экран и жесты, `DrawerView` меню, `HomeActivity` запуск и виджеты. Проверка сетки: `tools/GridTest.java`, проверка на эмуляторе: `tools/check.sh`.
 
 Значки: [Material Symbols](https://github.com/google/material-design-icons), Google, Apache License 2.0.
+
+Скорость и упругость движений подобраны по числам из открытого Launcher3 (Android Open Source Project и ArrowOS, Apache License 2.0). Код свой.

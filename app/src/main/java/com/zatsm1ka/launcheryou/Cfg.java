@@ -67,7 +67,7 @@ final class Cfg {
     int iconPx(Context c) { return Math.round(56 * icon / 100f * c.getResources().getDisplayMetrics().density); }
 
     /** Seconds of a swing and how much it bounces: soft, springy, quick. */
-    float swing() { return motion == 0 ? .50f : motion == 1 ? .42f : .27f; }
+    float swing() { return motion == 0 ? .50f : motion == 1 ? .40f : .27f; }
 
     float damping() { return motion == 1 ? .80f : 1; }
 

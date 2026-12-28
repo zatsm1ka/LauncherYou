@@ -79,7 +79,7 @@ final class FolderView extends FrameLayout {
         LayoutParams lp = new LayoutParams(wide, -2, Gravity.CENTER);
         addView(card, lp);
         card.setAlpha(0);
-        spring = new Spring(cfg.swing(), cfg.damping(), 0, this::step);
+        spring = new Spring(cfg.motion == 2 ? .24f : .32f, cfg.motion == 1 ? .88f : 1, 0, this::step);
     }
 
     private void step(float v) {

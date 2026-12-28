@@ -39,6 +39,7 @@ final class DrawerView extends FrameLayout {
     private final Letters letters;
     private List<App> shown = Collections.emptyList();
     private int bottom;
+    private final int shade;
     /** 0 closed, 1 open. */
     float open;
 
@@ -47,8 +48,7 @@ final class DrawerView extends FrameLayout {
         this.a = a;
         this.ui = ui;
         this.cfg = cfg;
-        setBackgroundColor(Art.fade(ui.page(), cfg.back == Cfg.SOLID ? 255 : cfg.back == Cfg.BLUR && a.blurs() && !cfg.turbo ? 150 : 238));
-        setClickable(true);
+        shade = cfg.back == Cfg.SOLID ? 255 : cfg.back == Cfg.BLUR && a.blurs() && !cfg.turbo ? 150 : 238;
         // the sheet takes the focus itself, so the keyboard waits for a touch on the search
         setFocusableInTouchMode(true);
         setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
@@ -185,8 +185,12 @@ final class DrawerView extends FrameLayout {
     /** Moves the sheet: called for every frame of the gesture. */
     void open(float v) {
         open = Math.max(0, Math.min(1, v));
-        setTranslationY((1 - open) * getHeight());
+        // the shade comes first, over the home screen, then the apps appear on their way up
+        setBackgroundColor(Art.fade(ui.page(), Math.round(shade * Math.max(0, Math.min(1, (open - .117f) / .283f)))));
+        column.setTranslationY((1 - open) * getHeight());
+        column.setAlpha(Math.max(0, Math.min(1, (open - .4f) / .4f)));
         HomeView.fast(column, open > 0 && open < 1);
+        setClickable(open > .5f);
         int now = open > 0 ? VISIBLE : INVISIBLE;
         if (getVisibility() != now) {
             if (now == INVISIBLE) keyboard(false);
