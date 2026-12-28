@@ -58,7 +58,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         b.putInt("pending", pending);
     }
 
-    private String state() { return Look.hash(this) + new java.util.TreeMap<>(Cfg.prefs(this).getAll()); }
+    private String state() { return Look.hash(this) + " " + new java.util.TreeMap<>(Cfg.prefs(this).getAll()); }
 
     private void show() {
         state = state();
