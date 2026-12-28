@@ -4,7 +4,6 @@ import android.app.WallpaperColors;
 import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.res.Configuration;
-import android.content.res.Resources;
 import android.os.Build;
 
 /** Colors from the system palette (Android 12+) or from the wallpaper. */
@@ -17,24 +16,31 @@ final class Look {
         return (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
+    /** The colors of the launcher: a picked hue or those of the phone. */
     static Pal pal(Context c) {
+        int hue = Cfg.hue(c);
+        if (hue < 0) return phone(c);
+        return Pal.of(Tone.of(40, hue == 360 ? 0 : 52, Math.toRadians(hue)), 0, 0, dark(c));
+    }
+
+    static Pal phone(Context c) {
         boolean dark = dark(c);
         if (Build.VERSION.SDK_INT < 31) return Pal.of(wallpaper(c), 0, 0, dark);
-        Pal p = Pal.of(sys("accent1_600"), 0, 0, dark);
-        p.primary = sys(dark ? "accent1_200" : "accent1_600");
-        p.onPrimary = sys(dark ? "accent1_800" : "accent1_0");
-        p.primaryC = sys(dark ? "accent1_700" : "accent1_100");
-        p.onPrimaryC = sys(dark ? "accent1_100" : "accent1_900");
-        p.second = sys(dark ? "accent2_700" : "accent2_100");
-        p.onSecond = sys(dark ? "accent2_100" : "accent2_900");
-        p.card = sys(dark ? "neutral1_800" : "neutral1_10");
-        p.card2 = sys(dark ? "neutral2_700" : "neutral2_100");
-        p.text = sys(dark ? "neutral1_100" : "neutral1_900");
-        p.text2 = sys(dark ? "neutral2_200" : "neutral2_700");
+        Pal p = Pal.of(sys(c, "accent1_600"), 0, 0, dark);
+        p.primary = sys(c, dark ? "accent1_200" : "accent1_600");
+        p.onPrimary = sys(c, dark ? "accent1_800" : "accent1_0");
+        p.primaryC = sys(c, dark ? "accent1_700" : "accent1_100");
+        p.onPrimaryC = sys(c, dark ? "accent1_100" : "accent1_900");
+        p.second = sys(c, dark ? "accent2_700" : "accent2_100");
+        p.onSecond = sys(c, dark ? "accent2_100" : "accent2_900");
+        p.card = sys(c, dark ? "neutral1_800" : "neutral1_10");
+        p.card2 = sys(c, dark ? "neutral2_700" : "neutral2_100");
+        p.text = sys(c, dark ? "neutral1_100" : "neutral1_900");
+        p.text2 = sys(c, dark ? "neutral2_200" : "neutral2_700");
         return p;
     }
 
-    /** Colors for the icons: those of the phone or the ones picked in the settings. */
+    /** Colors for the icons. */
     static Pal icons(Context c, Cfg cfg) {
         Pal p = pal(c);
         if (cfg.hue < 0) return p;
@@ -52,9 +58,16 @@ final class Look {
         return new int[]{Tone.of(dark ? 22 : 91, grey ? 0 : dark ? 20 : 18, h), Tone.of(dark ? 82 : 38, grey ? 0 : dark ? 50 : 62, h)};
     }
 
-    private static int sys(String name) {
-        int id = Resources.getSystem().getIdentifier("system_" + name, "color", "android");
-        return id == 0 ? DEFAULT : Resources.getSystem().getColor(id, null);
+    private static final java.util.Map<String, Integer> IDS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The palette of the wallpaper is laid over the resources of the app; Resources.getSystem() never sees it. */
+    private static int sys(Context c, String name) {
+        Integer id = IDS.get(name);
+        if (id == null) {
+            id = c.getResources().getIdentifier("system_" + name, "color", "android");
+            IDS.put(name, id);
+        }
+        return id == 0 ? DEFAULT : c.getResources().getColor(id, null);
     }
 
     private static WallpaperColors colors(Context c) {

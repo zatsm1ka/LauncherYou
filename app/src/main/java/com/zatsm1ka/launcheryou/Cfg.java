@@ -11,7 +11,7 @@ final class Cfg {
     static final int BLUR = 0, TINT = 1, SOLID = 2;
 
     final int cols, rows, dock, side, icon, text, shape, drawerCols, back, motion;
-    /** Color of the themed icons: -1 as the phone, 0..359 a hue, 360 grey. */
+    /** Color of the launcher and the themed icons: -1 as the phone, 0..359 a hue, 360 grey. */
     final int hue;
     final boolean labels, half, turbo, themed, themedMenu, letters, often, shade, lock, card;
 
@@ -56,6 +56,8 @@ final class Cfg {
     }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("launcher", Context.MODE_PRIVATE); }
+
+    static int hue(Context c) { return num(prefs(c), "hue", -1, -1, 360); }
 
     static Cfg load(Context c) { return new Cfg(prefs(c)); }
 

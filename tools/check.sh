@@ -84,6 +84,20 @@ $A shell input tap $XY; sleep 4; echo "после частых нажатий о
 $A shell input keyevent 3; sleep 3; shot after
 XY=$(where "Папка.*"); $A shell "input tap $XY; screencap -p /sdcard/f1.png"; sleep 1; take f1; $A shell input keyevent 4; sleep 1
 $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Пресеты"; sleep 2; sw 50 75 50 40 500 2; shot presets3
+# сколько лаунчер работает, когда ничего не происходит: секунды процессора и кадры за 30 секунд
+load() {
+  PID=$($A shell pidof $P | tr -d '\r'); HZ=100
+  $A shell dumpsys gfxinfo $P reset >/dev/null
+  T1=$($A shell cat /proc/$PID/stat | awk '{print $14+$15}'); sleep 30; T2=$($A shell cat /proc/$PID/stat | awk '{print $14+$15}')
+  echo "нагрузка, $1: процессор $(( (T2 - T1) * 10 )) мс за 30 с, $($A shell dumpsys gfxinfo $P | grep 'Total frames')"
+}
+$A shell input keyevent 3; sleep 15; load "главный экран"
+sw 50 70 50 25 250 5; load "меню открыто"; $A shell input keyevent 3; sleep 2
+$A shell am start -n com.android.settings/.Settings >/dev/null; sleep 10; load "поверх другое приложение"
+$A shell input keyevent 26; sleep 5; load "экран выключен"; $A shell input keyevent 26; $A shell wm dismiss-keyguard; sleep 3
+# цвет лаунчера
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; C=$(where "Цвет лаунчера"); echo "цвет: $C"; $A shell input tap $((W * 74 / 100)) $((${C#* } + H * 5 / 100)); sleep 3; shot color1
+$A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; shot color2; $A shell input keyevent 3; sleep 2
 $A shell am force-stop $P; $A shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME | grep -E "TotalTime|Activity"; sleep 1; shot restart
 echo "память:"; $A shell dumpsys meminfo $P | grep -E "TOTAL( PSS)?:|TOTAL " | head -2
 finish 0

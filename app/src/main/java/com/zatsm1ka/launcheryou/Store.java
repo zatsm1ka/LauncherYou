@@ -90,24 +90,38 @@ final class Store {
             @Override
             public void onPackageRemoved(String name, UserHandle user) {
                 forget(name, user);
-                rescan();
+                heard();
             }
 
             @Override
-            public void onPackageAdded(String name, UserHandle user) { rescan(); }
+            public void onPackageAdded(String name, UserHandle user) { heard(); }
 
             @Override
-            public void onPackageChanged(String name, UserHandle user) { rescan(); }
+            public void onPackageChanged(String name, UserHandle user) { heard(); }
 
             @Override
-            public void onPackagesAvailable(String[] names, UserHandle user, boolean replacing) { rescan(); }
+            public void onPackagesAvailable(String[] names, UserHandle user, boolean replacing) { heard(); }
 
             @Override
-            public void onPackagesUnavailable(String[] names, UserHandle user, boolean replacing) { rescan(); }
+            public void onPackagesUnavailable(String[] names, UserHandle user, boolean replacing) { heard(); }
         }, ui);
     }
 
+    /** The home screen is visible. Without it news about apps only wait: Android sends them all day long. */
+    private boolean awake, news;
+
+    void awake(boolean on) {
+        awake = on;
+        if (on && news) rescan();
+    }
+
+    private void heard() {
+        if (awake) rescan();
+        else news = true;
+    }
+
     void rescan() {
+        news = false;
         work.removeCallbacks(scan);
         work.postDelayed(scan, 400);
     }
@@ -262,7 +276,7 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "6-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
+        String now = "7-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
                 + (cfg.themed || cfg.themedMenu || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;

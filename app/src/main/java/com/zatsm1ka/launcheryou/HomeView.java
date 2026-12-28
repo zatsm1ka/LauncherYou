@@ -442,6 +442,7 @@ final class HomeView extends FrameLayout {
         endLaunch();
         if (folder != null) folder.gone();
         sheet.stop();
+        if (shuffle.running()) shuffle.set(0);
         if (drawer.open > 0) open(0);
         // no pictures of the screen are kept in memory while an app is open
         zoom.stop();

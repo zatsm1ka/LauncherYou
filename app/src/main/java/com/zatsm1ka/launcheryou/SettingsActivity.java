@@ -146,6 +146,11 @@ public final class SettingsActivity extends Activity {
         ui.link(card, "Сетка", "Рабочий стол и меню отдельно", () -> go(GRID));
 
         card = ui.card(body);
+        ui.section(card, "Цвет лаунчера");
+        card.addView(new Colors(c.hue), new LinearLayout.LayoutParams(-1, ui.px(176)));
+        ui.hint(card, "Меняет всё: меню, папки, настройки и тематические иконки. «A» берёт цвета телефона с обоев.");
+
+        card = ui.card(body);
         ui.section(card, "Анимации");
         ui.chips(card, new String[]{"Мягкие", "Упругие", "Быстрые"}, c.motion, n -> num("motion", n));
 
@@ -214,11 +219,8 @@ public final class SettingsActivity extends Activity {
         ui.chips(card, new String[]{"Круг", "Квадрат", "Печенька"}, c.shape, n -> num("shape", n));
 
         card = ui.card(body);
-        ui.toggle(card, "Тематические иконки", "Один цвет с обоями, как на новых Android", c.themed, n -> yes("themed", n));
+        ui.toggle(card, "Тематические иконки", "В цвете лаунчера, даже где у приложения такой нет", c.themed, n -> yes("themed", n));
         ui.toggle(card, "То же в меню приложений", null, c.themedMenu, n -> yes("themedMenu", n));
-        space(card);
-        ui.section(card, "Их цвет");
-        card.addView(new Colors(c.hue), new LinearLayout.LayoutParams(-1, ui.px(176)));
         ui.hint(card, "Странная иконка? На рабочем столе задержи на ней палец и выбери «Настроить иконку».");
     }
 
@@ -374,13 +376,14 @@ public final class SettingsActivity extends Activity {
     private final class Colors extends View {
         private final int[] ready = {-1, 360, 25, 55, 85, 130, 165, 210, 250, 285, 315, 350};
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Pal phone = Look.phone(SettingsActivity.this);
         private int hue;
         private boolean strip;
 
         Colors(int hue) {
             super(SettingsActivity.this);
             this.hue = hue;
-            setContentDescription("Цвет тематических иконок");
+            setContentDescription("Цвет лаунчера");
         }
 
         private float r() { return Math.min(getWidth() / 6f, ui.px(56)) * .40f; }
@@ -390,7 +393,7 @@ public final class SettingsActivity extends Activity {
             float w = getWidth() / 6f, row = ui.px(56), r = r();
             for (int i = 0; i < ready.length; i++) {
                 float x = w * (i % 6 + .5f), y = row * (i / 6 + .5f);
-                Pal sys = ui.p;
+                Pal sys = phone;
                 int[] two = ready[i] < 0 ? new int[]{sys.card2, sys.primary} : Look.tint(ready[i], sys.dark);
                 if (hue == ready[i]) {
                     paint.setStyle(Paint.Style.STROKE);
@@ -448,7 +451,9 @@ public final class SettingsActivity extends Activity {
         private void set(int to, boolean done) {
             hue = to;
             invalidate();
-            if (done) num("hue", to);
+            if (!done) return;
+            num("hue", to);
+            again();
         }
     }
 

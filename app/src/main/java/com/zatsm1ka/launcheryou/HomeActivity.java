@@ -94,6 +94,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onStart() {
         super.onStart();
+        store.awake(true);
         try {
             host.startListening();
         } catch (RuntimeException e) {
@@ -106,6 +107,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
     protected void onStop() {
         super.onStop();
         away = true;
+        store.awake(false);
         home.rest();
         try {
             host.stopListening();
