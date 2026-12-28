@@ -478,8 +478,8 @@ final class HomeView extends FrameLayout {
             a.aim(r.centerX() / Math.max(1, getWidth()), r.centerY() / Math.max(1, getHeight()));
         }
         // the app did not come: the screen returns
-        final String mine = above;
-        postDelayed(() -> { if (mine.equals(above) && hasWindowFocus()) calm(); }, 3000);
+        final int mine = ++turn;
+        postDelayed(() -> { if (mine == turn && above != null && hasWindowFocus()) calm(); }, 3000);
     }
 
     /** Nothing lies above. */
@@ -494,9 +494,13 @@ final class HomeView extends FrameLayout {
 
     boolean launching() { return above != null; }
 
+    /** Number of the last start: the same app may be opened many times in a row. */
+    int turn;
+
     /** The home screen is visible again. Called before its first frame. */
     void comeBack() {
         String key = above;
+        turn++;
         if (cfg.turbo || pages.isEmpty() || getWidth() == 0) {
             calm();
             return;

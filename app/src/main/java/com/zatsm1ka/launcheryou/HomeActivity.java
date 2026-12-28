@@ -221,7 +221,12 @@ public final class HomeActivity extends Activity implements Store.Listener {
         // while the last app is still leaving the system would show the next one without any movement
         long wait = turbo ? 0 : Math.max(0, shownAt + 260 - now);
         if (wait == 0) go(app, r, turbo);
-        else home.postDelayed(() -> { if (home.launching()) go(app, r, turbo); }, wait);
+        else {
+            // only a press on home in between calls it off
+            final HomeView at = home;
+            final int mine = at.turn;
+            at.postDelayed(() -> { if (mine == at.turn) go(app, r, turbo); }, wait);
+        }
     }
 
     private static final int COLS = 11, ROWS = 15;

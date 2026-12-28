@@ -80,7 +80,7 @@ XY=$(where "Camera"); $A shell "input tap $XY; screencap -p /sdcard/l1.png; scre
 $A shell "input keyevent 3; screencap -p /sdcard/b1.png; screencap -p /sdcard/b2.png; screencap -p /sdcard/b3.png"; sleep 2; take b1; take b2; take b3
 # много раз подряд: открыть, сразу домой, открыть снова
 for n in 1 2 3 4 5 6; do $A shell "input tap $XY; sleep 0.5; input keyevent 3; sleep 0.4"; done
-$A shell input tap $XY; sleep 4; echo "после частых нажатий открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
+$A shell "sleep 1; input tap $XY"; sleep 5; echo "после частых нажатий открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 $A shell input keyevent 3; sleep 3; shot after
 XY=$(where "Папка.*"); $A shell "input tap $XY; screencap -p /sdcard/f1.png"; sleep 1; take f1; $A shell input keyevent 4; sleep 1
 $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Пресеты"; sleep 2; sw 50 75 50 40 500 2; shot presets3
