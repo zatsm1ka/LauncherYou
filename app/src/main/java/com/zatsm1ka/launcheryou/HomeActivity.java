@@ -41,7 +41,14 @@ public final class HomeActivity extends Activity implements Store.Listener {
     /** The widget that is being added, over the system dialogs. */
     private int pending = -1;
     private int bottom;
-    private boolean away;
+    private boolean away, resumed;
+    private Gesture gesture;
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;
+    }
     private int blurred = -1;
     /** The screen that is alive now, for a picture of it in a preset. */
     private static java.lang.ref.WeakReference<HomeActivity> alive = new java.lang.ref.WeakReference<>(null);
@@ -124,7 +131,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
             show();
         }
         // also when the app has not covered the screen yet: a quick press on home turns the movement back
-        if (home.getWidth() > 0 && (away || home.launching())) home.comeBack();
+        if (home.getWidth() > 0 && (away || home.launching() || gesture != null)) home.comeBack(gesture);
+        gesture = null;
+        resumed = true;
         away = false;
         lastLaunch = 0;
         shownAt = android.os.SystemClock.uptimeMillis();
@@ -179,11 +188,17 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        gesture = Gesture.of(i);
+        if (gesture != null) {
+            // answered when the screen is ready
+            if (resumed) home.comeBack(gesture);
+            return;
+        }
         // only a press on the home button while the screen is already here
         // an app on its way: it turns back into its icon, the page stays
         if (home.launching()) {
             if (home.drawer.open > 0) home.openDrawer(false);
-            if (hasWindowFocus()) home.comeBack();
+            if (hasWindowFocus()) home.comeBack(null);
         } else if (hasWindowFocus() || home.drawer.open > 0) home.home();
     }
 

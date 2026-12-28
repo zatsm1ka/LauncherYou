@@ -94,6 +94,20 @@ final class Picture {
         front.recycle();
         for (int i = 0; i < mine.length; i++) mine[i] >>>= 24;
         boolean[] sign = Mono.sign(px, mine, n, layer);
+        if (sign == null) {
+            // nothing to cut out: the whole picture in the two colors, so it can still be recognized
+            boolean dark = Tone.lch(plate)[0] < 50;
+            int lo = 255, hi = 0;
+            for (int i = 0; i < px.length; i++) if (mine[i] > 200) { lo = Math.min(lo, light(px[i])); hi = Math.max(hi, light(px[i])); }
+            for (int i = 0; i < px.length; i++) {
+                float t = Math.max(0, Math.min(1, (light(px[i]) - lo) / (float) Math.max(1, hi - lo)));
+                px[i] = Ui.blend(dark ? plate : glyph, dark ? glyph : plate, t) & 0xFFFFFF | mine[i] << 24;
+            }
+            Bitmap g = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
+            c.drawBitmap(g, null, new android.graphics.Rect(0, 0, size, size), new Paint(Paint.FILTER_BITMAP_FLAG));
+            g.recycle();
+            return b;
+        }
         for (int i = 0; i < px.length; i++) px[i] = sign[i] ? glyph | 0xFF000000 : glyph & 0xFFFFFF;
         int[] box = box(px, n);
         if (box == null) return b;
@@ -107,6 +121,8 @@ final class Picture {
         g.recycle();
         return b;
     }
+
+    private static int light(int c) { return ((c >> 16 & 255) * 30 + (c >> 8 & 255) * 59 + (c & 255) * 11) / 100; }
 
     private static int[] pixels(Bitmap b) {
         int[] px = new int[b.getWidth() * b.getHeight()];

@@ -107,6 +107,8 @@ final class Store {
         }, ui);
     }
 
+    long serial(UserHandle u) { return users.getSerialNumberForUser(u); }
+
     /** The home screen is visible. Without it news about apps only wait: Android sends them all day long. */
     private boolean awake, news;
 
@@ -276,7 +278,7 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "7-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
+        String now = "8-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
                 + (cfg.themed || cfg.themedMenu || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;

@@ -13,7 +13,7 @@ final class Mono {
      * @param p     the whole icon, n by n
      * @param mine  strength of the drawing 0..255: the front layer of a new icon or the opacity of an old one
      * @param layer true for a new icon with a separate background
-     * @return true where the sign is
+     * @return true where the sign is, null when it can not be told from its background
      */
     static boolean[] sign(int[] p, int[] mine, int n, boolean layer) {
         int all = n * n, front = 0;
@@ -31,10 +31,7 @@ final class Mono {
         }
         grow(mine, n, id, queue);
         boolean[] out = new boolean[all];
-        if (count == 0) {
-            for (int i = 0; i < all; i++) out[i] = mine[i] >= 128;
-            return out;
-        }
+        if (count == 0) return faint(p, mine, n, layer);
 
         boolean plate = false;
         if (layer) {
@@ -69,9 +66,86 @@ final class Mono {
             out[i] = !cut;
             if (!cut) seen++;
         }
-        if (seen > all / 150) return out;
-        for (int i = 0; i < all; i++) out[i] = mine[i] >= 128;
-        return out;
+        // almost everything is "sign": then it is a plate whose drawing was not noticed
+        int body = 0;
+        for (int v : mine) if (v >= 128) body++;
+        if (seen > all / 150 && seen < .95 * body) return out;
+        return faint(p, mine, n, layer);
+    }
+
+    /** No sharp edges: the background is taken as an even slope of color, the sign is whatever differs from it. */
+    private static boolean[] faint(int[] p, int[] mine, int n, boolean layer) {
+        int all = n * n, l = n, t = n, r = -1, b = -1, area = 0;
+        boolean[] out = new boolean[all];
+        for (int i = 0; i < all; i++) {
+            if (mine[i] < 128) continue;
+            out[i] = true;
+            area++;
+            l = Math.min(l, i % n);
+            r = Math.max(r, i % n);
+            t = Math.min(t, i / n);
+            b = Math.max(b, i / n);
+        }
+        int w = r - l + 1, h = b - t + 1;
+        // a shape of its own, not a plate
+        if (area == 0 || area < .7 * w * h || Math.max(w, h) > 1.25 * Math.min(w, h) || layer && Math.max(w, h) < .78 * n) return area == 0 ? null : out;
+        double[][] m = new double[3][3], right = new double[3][3];
+        for (int s = 0; s < 192; s++) {
+            double a = s * Math.PI / 48, q = s < 96 ? .46 : .42;
+            int i = at((l + r) / 2.0 + Math.cos(a) * w * q, (t + b) / 2.0 + Math.sin(a) * h * q, n);
+            if (mine[i] < 128) continue;
+            double[] v = {1, i % n / (double) n, i / n / (double) n};
+            for (int x = 0; x < 3; x++) {
+                for (int y = 0; y < 3; y++) m[x][y] += v[x] * v[y];
+                for (int c = 0; c < 3; c++) right[c][x] += v[x] * (p[i] >> 16 - 8 * c & 255);
+            }
+        }
+        double[][] k = new double[3][];
+        for (int c = 0; c < 3; c++) if ((k[c] = solve(m, right[c])) == null) return null;
+        int[] d = new int[all];
+        int top = 0;
+        for (int i = 0; i < all; i++) {
+            if (mine[i] < 128 || Math.hypot((i % n - (l + r) / 2.0) / w, (i / n - (t + b) / 2.0) / h) > .46) continue;
+            int back = 0;
+            for (int c = 0; c < 3; c++) back = back << 8 | (int) Math.max(0, Math.min(255, k[c][0] + k[c][1] * (i % n) / n + k[c][2] * (i / n) / n));
+            top = Math.max(top, d[i] = (int) Math.sqrt(far(p[i], back)));
+        }
+        if (top < 14) return null;
+        int level = Math.max(7, top / 7), seen = 0;
+        for (int i = 0; i < all; i++) out[i] = d[i] > level;
+        // where the sign crosses the color of the background a thin gap stays: it is closed
+        int g = Math.max(1, n / 30);
+        out = spread(spread(out, n, g, true), n, g, false);
+        for (boolean x : out) if (x) seen++;
+        return seen < all / 60 || seen > .6 * area ? null : out;
+    }
+
+    /** Grows the shape by g pixels or, with on false, shrinks it. */
+    private static boolean[] spread(boolean[] v, int n, int g, boolean on) {
+        for (int turn = 0; turn < 2; turn++) {
+            int step = turn == 0 ? 1 : n;
+            boolean[] o = new boolean[v.length];
+            for (int i = 0; i < v.length; i++) {
+                boolean hit = !on;
+                int at = turn == 0 ? i % n : i / n;
+                for (int s = -g; s <= g; s++) {
+                    if (at + s < 0 || at + s >= n) continue;
+                    if (v[i + s * step] == on) { hit = on; break; }
+                }
+                o[i] = hit;
+            }
+            v = o;
+        }
+        return v;
+    }
+
+    private static double[] solve(double[][] m, double[] v) {
+        double a = m[0][0], b = m[0][1], c = m[0][2], d = m[1][0], e = m[1][1], f = m[1][2], g = m[2][0], h = m[2][1], i = m[2][2];
+        double x = e * i - f * h, y = f * g - d * i, z = d * h - e * g, det = a * x + b * y + c * z;
+        if (Math.abs(det) < 1e-6) return null;
+        return new double[]{(x * v[0] + (c * h - b * i) * v[1] + (b * f - c * e) * v[2]) / det,
+                (y * v[0] + (a * i - c * g) * v[1] + (c * d - a * f) * v[2]) / det,
+                (z * v[0] + (b * g - a * h) * v[1] + (a * e - b * d) * v[2]) / det};
     }
 
     private static final float[] DX = {1, -1, 0, 0, .7f, -.7f, .7f, -.7f}, DY = {0, 0, 1, -1, .7f, .7f, -.7f, -.7f};

@@ -48,7 +48,7 @@ final class DrawerView extends FrameLayout {
         this.a = a;
         this.ui = ui;
         this.cfg = cfg;
-        shade = cfg.back == Cfg.SOLID ? 255 : cfg.back == Cfg.BLUR && a.blurs() && !cfg.turbo ? 150 : 238;
+        shade = cfg.back == Cfg.SOLID ? 255 : cfg.back == Cfg.BLUR && a.blurs() && !cfg.turbo ? Math.min(150, cfg.veil * 255 / 100) : cfg.veil * 255 / 100;
         // the sheet takes the focus itself, so the keyboard waits for a touch on the search
         setFocusableInTouchMode(true);
         setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);

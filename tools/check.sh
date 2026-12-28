@@ -84,6 +84,14 @@ $A shell "sleep 1; input tap $XY"; sleep 5; echo "после частых наж
 $A shell input keyevent 3; sleep 3; shot after
 XY=$(where "Папка.*"); $A shell "input tap $XY; screencap -p /sdcard/f1.png"; sleep 1; take f1; $A shell input keyevent 4; sleep 1
 $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Пресеты"; sleep 2; sw 50 75 50 40 500 2; shot presets3
+# жест «домой»: систему спрашивает, где иконка (Android 11+)
+if [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
+  $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 8; $A shell input keyevent 3; sleep 4
+  echo "жесты: $($A shell settings get secure navigation_mode)"; XY=$(where "Camera"); echo "камера на $XY"
+  $A shell input tap $XY; sleep 5
+  $A shell "input swipe $((W / 2)) $((H - 5)) $((W / 2)) $((H * 55 / 100)) 250 & screencap -p /sdcard/g1.png; screencap -p /sdcard/g2.png; screencap -p /sdcard/g3.png; screencap -p /sdcard/g4.png; screencap -p /sdcard/g5.png; wait"; sleep 3
+  for n in 1 2 3 4 5; do take g$n; done; shot g6; $A logcat -d | grep "gesture" | grep LauncherYou | cut -c1-200 | tail -5
+fi
 # сколько лаунчер работает, когда ничего не происходит: секунды процессора и кадры за 30 секунд
 load() {
   PID=$($A shell pidof $P | tr -d '\r'); HZ=100

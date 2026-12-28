@@ -11,6 +11,8 @@ final class Cfg {
     static final int BLUR = 0, TINT = 1, SOLID = 2;
 
     final int cols, rows, dock, side, icon, text, shape, drawerCols, back, motion;
+    /** How solid the back of the menu is, percent. */
+    final int veil;
     /** Color of the launcher and the themed icons: -1 as the phone, 0..359 a hue, 360 grey. */
     final int hue;
     final boolean labels, half, turbo, themed, themedMenu, letters, often, shade, lock, card;
@@ -26,6 +28,7 @@ final class Cfg {
         drawerCols = num(p, "drawerCols", 4, 3, 7);
         back = num(p, "back", TINT, 0, 2);
         motion = num(p, "motion", 1, 0, 2);
+        veil = num(p, "veil", 60, 20, 100);
         hue = num(p, "hue", -1, -1, 360);
         labels = yes(p, "labels", true);
         half = yes(p, "half", true);

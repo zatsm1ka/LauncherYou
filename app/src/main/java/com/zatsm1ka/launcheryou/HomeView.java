@@ -497,8 +497,8 @@ final class HomeView extends FrameLayout {
     /** Number of the last start: the same app may be opened many times in a row. */
     int turn;
 
-    /** The home screen is visible again. Called before its first frame. */
-    void comeBack() {
+    /** The home screen is visible again. Called before its first frame. @param by the system itself brings the window and asks where to */
+    void comeBack(Gesture by) {
         String key = above;
         turn++;
         if (cfg.turbo || pages.isEmpty() || getWidth() == 0) {
@@ -507,6 +507,14 @@ final class HomeView extends FrameLayout {
         }
         above = null;
         endLaunch();
+        if (by != null) {
+            meet(by, key);
+            swing();
+            // the system lights the screen up itself
+            back = false;
+            depth();
+            return;
+        }
         if (key != null) {
             launch = new Launch(aboveIcon);
             addView(launch, new LayoutParams(-1, -1));
@@ -537,7 +545,93 @@ final class HomeView extends FrameLayout {
         return in;
     }
 
+    // --- A window brought by a swipe
+
+    private android.view.SurfaceView guest;
+    private final Runnable leave = this::leave;
+
+    private void meet(Gesture g, String key) {
+        Cell to = null;
+        App app = null;
+        String start = store.serial(g.user) + "/" + g.app + "/";
+        if (key != null && key.startsWith(start)) {
+            to = home(key);
+            app = store.byKey.get(key);
+        }
+        if (app == null) for (App x : store.apps) {
+            if (!x.key.startsWith(start)) continue;
+            if (app == null) app = x;
+            if (to == null && (to = home(x.key)) != null) app = x;
+        }
+        final RectF r;
+        boolean own = to != null && !((Item) to.getTag()).folder;
+        if (to != null) r = place(to);
+        else {
+            // not on this page: down, where the menu comes from
+            float s = cfg.iconPx(a) * .8f, x = getWidth() / 2f, y = getHeight() - Math.max(bottom, px(20)) - s / 2;
+            r = new RectF(x - s / 2, y - s / 2, x + s / 2, y + s / 2);
+        }
+        int[] me = new int[2];
+        getLocationOnScreen(me);
+        final RectF there = new RectF(r);
+        there.offset(me[0], me[1]);
+        if (own) {
+            hidden = to;
+            to.setAlpha(0);
+        }
+        g.answer(there, null, this);
+        android.util.Log.i("LauncherYou", "gesture: " + g.app + " to " + Math.round(there.centerX()) + ", " + Math.round(there.centerY()) + (to == null ? ", no icon here" : ""));
+        final Bitmap icon = app == null ? aboveIcon : app.icon;
+        final android.view.SurfaceView v = new android.view.SurfaceView(a);
+        v.setZOrderOnTop(true);
+        v.getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+        v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(android.view.SurfaceHolder h) {
+                Canvas c = h.lockHardwareCanvas();
+                if (c != null) {
+                    c.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR);
+                    if (icon != null) c.drawBitmap(icon, null, new RectF(0, 0, c.getWidth(), c.getHeight()), new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+                    h.unlockCanvasAndPost(c);
+                }
+                if (guest == v) g.answer(there, v.getSurfaceControl(), HomeView.this);
+            }
+
+            @Override
+            public void surfaceChanged(android.view.SurfaceHolder h, int f, int w, int hh) {}
+
+            @Override
+            public void surfaceDestroyed(android.view.SurfaceHolder h) {}
+        });
+        LayoutParams lp = new LayoutParams(Math.round(r.width()), Math.round(r.height()));
+        lp.leftMargin = Math.round(r.left);
+        lp.topMargin = Math.round(r.top);
+        guest = v;
+        addView(v, lp);
+        // whatever the system does, the icon comes back
+        postDelayed(leave, 1500);
+    }
+
+    /** The system has finished. */
+    void landed() {
+        if (guest == null) return;
+        android.util.Log.i("LauncherYou", "gesture: landed");
+        leave();
+    }
+
+    private void leave() {
+        removeCallbacks(leave);
+        if (guest == null) return;
+        final View v = guest;
+        guest = null;
+        if (hidden != null) hidden.setAlpha(1);
+        hidden = null;
+        // one frame later: the icon under it is already drawn
+        postDelayed(() -> removeView(v), 34);
+    }
+
     private void endLaunch() {
+        leave();
         if (hidden != null) hidden.setAlpha(1);
         hidden = null;
         if (launch == null) return;
@@ -659,6 +753,7 @@ final class HomeView extends FrameLayout {
         }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                leave();
                 downX = e.getX();
                 downY = e.getY();
                 if (menu() == null && resize == null && (drawer.open == 0 || drawer.open == 1)) {

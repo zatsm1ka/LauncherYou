@@ -158,8 +158,13 @@ public final class SettingsActivity extends Activity {
 
         card = ui.card(body);
         ui.section(card, "Фон меню приложений");
-        ui.chips(card, new String[]{"Размытие", "Цвет", "Сплошной"}, c.back, n -> num("back", n));
-        if (!(Build.VERSION.SDK_INT >= 31 && getWindowManager().isCrossWindowBlurEnabled())) ui.hint(card, "Размытие на этом телефоне отключено системой, вместо него будет цвет.");
+        ui.chips(card, new String[]{"Размытие", "Цвет", "Сплошной"}, c.back, n -> {
+            boolean other = n == Cfg.SOLID != (Cfg.load(this).back == Cfg.SOLID);
+            num("back", n);
+            if (other) again();
+        });
+        if (!(Build.VERSION.SDK_INT >= 31 && getWindowManager().isCrossWindowBlurEnabled())) ui.hint(card, "Размытие на этом телефоне отключено системой, вместо него полупрозрачный цвет.");
+        if (c.back != Cfg.SOLID) bar(card, "Плотность фона", "veil", c.veil, 20, 100, "%");
         space(card);
         ui.toggle(card, "Частые приложения сверху", null, c.often, n -> yes("often", n));
         ui.toggle(card, "Буквы сбоку", "Быстрый переход по алфавиту", c.letters, n -> yes("letters", n));
