@@ -43,6 +43,7 @@ public class GridTest {
             List<Item> same = y.reflow(m);
             for (int i = 0; i < m.size(); i++) ok(same.contains(m.get(i)), "stable");
             Grid.closeGaps(m);
+            Grid.closeDock(m);
             clean(y, m, "gaps");
         }
         ok(Item.read("junk") == null && Item.read("a\t1\tz\t1\t2\t2\t0\tk\tl") == null, "junk lines");

@@ -70,7 +70,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
         }
         home = new HomeView(this, cfg);
         home.setOnApplyWindowInsetsListener((v, in) -> {
-            home.insets(in.getSystemWindowInsetTop(), in.getSystemWindowInsetBottom());
+            // the stable one: the keyboard must not move the screen under the drawer
+            home.insets(in.getSystemWindowInsetTop(), in.getStableInsetBottom());
             return in;
         });
         setContentView(home);

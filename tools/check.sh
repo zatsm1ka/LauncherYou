@@ -27,8 +27,8 @@ press() {
   XY=$(python3 - "$1" <<'PY'
 import re, sys
 for t in re.findall(r'<node [^>]*>', open('u.xml', encoding='utf-8', errors='replace').read()):
-    n = re.search(r' text="([^"]*)"', t)[1] or re.search(r'content-desc="([^"]*)"', t)[1]
-    if re.fullmatch(sys.argv[1], n, re.I):
+    names = [re.search(k + r'="([^"]*)"', t) for k in (' text', 'content-desc', 'hint')]
+    if any(n and re.fullmatch(sys.argv[1], n[1], re.I) for n in names):
         a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', t).groups()); print((a + c) // 2, (b + d) // 2); break
 PY
 )
@@ -46,7 +46,7 @@ sw 50 70 50 25; shot drawer
 for n in 1 2 3; do sw 50 75 50 30 200 1; done; for n in 1 2 3 4; do sw 50 30 50 75 200 1; done; $A shell input keyevent 3; sleep 1
 for n in 1 2 3; do sw 50 70 50 25 200 1; $A shell input keyevent 4; sleep 1; done
 echo "плавность:"; $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames:|50th|90th|95th"
-sw 50 70 50 25; press "Найти приложение"; sleep 2; $A shell input text "set"; sleep 2; shot search
+sw 50 70 50 25; press "Найти приложение" >/dev/null; $A shell input tap $((W / 2)) $((H * 8 / 100)); sleep 2; $A shell input text "set"; sleep 2; shot search
 $A shell input keyevent 66; sleep 4; echo "поиск открыл: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 $A shell input keyevent 3; sleep 2
 hold 50 40; shot menu; press "Виджеты"; sleep 4; shot widgets

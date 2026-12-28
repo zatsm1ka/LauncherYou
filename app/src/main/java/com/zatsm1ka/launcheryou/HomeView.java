@@ -462,6 +462,7 @@ final class HomeView extends FrameLayout {
     private void remove(Item it) {
         store.items.remove(it);
         if (it.widget) a.forget(it);
+        Grid.closeDock(store.items);
         Grid.closeGaps(store.items);
         store.save();
         build();
@@ -526,7 +527,7 @@ final class HomeView extends FrameLayout {
             int y0 = low ? dock.getTop() : pager.getTop();
             float ux = p.unitX(), uy = p.unitY();
             // the middle of the picture decides
-            float x = (dragX - grabX + picture.getWidth() / 2f - p.side()) / ux - item.w / 2f;
+            float x = (dragX - grabX + picture.getWidth() / 2f - p.side() - p.shift()) / ux - item.w / 2f;
             float y = (dragY - grabY + picture.getHeight() / 2f - y0) / uy - item.h / 2f;
             Item under = item.widget ? null : Grid.at(store.items, item, p.page, Math.round(x + 1), Math.round(y + 1), 1, 1);
             if (under != null && !under.widget) {
@@ -592,6 +593,7 @@ final class HomeView extends FrameLayout {
         if (ok) {
             it.at(page, x, y);
             if (!store.items.contains(it)) store.items.add(it);
+            Grid.closeDock(store.items);
             Grid.closeGaps(store.items);
             if (it.page != Item.DOCK) {
                 if (anim != null) anim.cancel();

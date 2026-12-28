@@ -25,9 +25,12 @@ final class PageView extends ViewGroup {
 
     int side() { return side; }
 
+    /** The dock is always in the middle: a missing icon leaves no hole. */
+    float shift() { return page == Item.DOCK ? Math.max(0, grid.width(page) - 2 * getChildCount()) * unitX() / 2 : 0; }
+
     /** Widgets keep the same gap on every side, so their edges are in one line. */
     Rect place(int x, int y, int w, int h, boolean widget) {
-        float ux = unitX(), uy = unitY();
+        float ux = unitX(), uy = unitY(), side = this.side + shift();
         int g = widget ? gap : 0;
         return new Rect(Math.round(side + x * ux) + g, Math.round(y * uy) + g, Math.round(side + (x + w) * ux) - g, Math.round((y + h) * uy) - g);
     }

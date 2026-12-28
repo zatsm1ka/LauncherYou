@@ -74,6 +74,7 @@ jobs:
           name: LauncherYou-apk
           path: out
       - run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /opt/az
           python3 -m pip install --break-system-packages -q Pillow
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -83,6 +84,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_4
+          disk-size: 3000M
           script: bash tools/check.sh out/LauncherYou-*.apk
 
   release:

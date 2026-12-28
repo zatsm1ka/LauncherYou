@@ -42,6 +42,10 @@ final class DrawerView extends FrameLayout {
         this.cfg = cfg;
         setBackgroundColor(Art.fade(ui.page(), 238));
         setClickable(true);
+        // the sheet takes the focus itself, so the keyboard waits for a touch on the search
+        setFocusableInTouchMode(true);
+        setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
+        setDefaultFocusHighlightEnabled(false);
         column = ui.column();
         addView(column, new LayoutParams(-1, -1));
 
@@ -128,9 +132,12 @@ final class DrawerView extends FrameLayout {
         open = Math.max(0, Math.min(1, v));
         setTranslationY((1 - open) * getHeight());
         int now = open > 0 ? VISIBLE : INVISIBLE;
-        if (getVisibility() != now) setVisibility(now);
+        if (getVisibility() != now) {
+            if (now == INVISIBLE) keyboard(false);
+            setVisibility(now);
+            if (now == VISIBLE) requestFocus();
+        }
         if (open == 0) {
-            keyboard(false);
             if (search.length() > 0) search.setText("");
             grid.setSelection(0);
         }
@@ -143,7 +150,7 @@ final class DrawerView extends FrameLayout {
             m.showSoftInput(search, 0);
         } else if (search.hasFocus()) {
             m.hideSoftInputFromWindow(getWindowToken(), 0);
-            search.clearFocus();
+            requestFocus();
         }
     }
 

@@ -107,6 +107,14 @@ final class Grid {
         return out;
     }
 
+    /** Icons of the dock stand one after another. */
+    static void closeDock(List<Item> all) {
+        List<Item> dock = new ArrayList<>();
+        for (Item i : all) if (i.page == Item.DOCK) dock.add(i);
+        Collections.sort(dock, (a, b) -> Integer.compare(a.x, b.x));
+        for (int n = 0; n < dock.size(); n++) dock.get(n).x = 2 * n;
+    }
+
     /** Drops empty pages in the middle, so there is nothing to scroll through. */
     static void closeGaps(List<Item> all) {
         int n = pages(all);
