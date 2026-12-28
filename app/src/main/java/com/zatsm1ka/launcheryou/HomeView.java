@@ -20,7 +20,7 @@ import java.util.List;
 
 /** The home screen: pages, dock and drawer, all gestures and dragging. */
 final class HomeView extends FrameLayout {
-    private static final int NONE = 0, PAGES = 1, DRAWER = 2, CHILD = 3;
+    private static final int NONE = 0, PAGES = 1, DRAWER = 2, CHILD = 3, DONE = 4;
 
     private final HomeActivity a;
     private final Store store;
@@ -780,7 +780,7 @@ final class HomeView extends FrameLayout {
     public boolean onInterceptTouchEvent(MotionEvent e) {
         if (menu() != null || resize != null || folder != null) return false;
         track(e);
-        return mode == PAGES || mode == DRAWER;
+        return mode == PAGES || mode == DRAWER || mode == DONE;
     }
 
     @Override
@@ -841,10 +841,10 @@ final class HomeView extends FrameLayout {
                 } else if (mode == DRAWER) {
                     float moved = drawer.open - fromOpen;
                     openDrawer(Math.abs(vy) > fling ? vy < 0 : Math.abs(moved) > .08f ? moved > 0 : fromOpen > .5f, -vy / Math.max(1, getHeight()));
-                } else if (mode == NONE && e.getActionMasked() == MotionEvent.ACTION_UP && drawer.open == 0 && cfg.lock) {
+                } else if (mode == NONE && e.getActionMasked() == MotionEvent.ACTION_UP && drawer.open == 0 && cfg.tap2 != 0) {
                     boolean twice = e.getEventTime() - lastTap < 320;
                     lastTap = twice ? 0 : e.getEventTime();
-                    if (twice) a.lock();
+                    if (twice) a.act(cfg.tap2, "tap2App");
                 }
                 mode = NONE;
                 break;
@@ -858,9 +858,41 @@ final class HomeView extends FrameLayout {
         if (drawer.open > 0) return dy > Math.abs(dx) && drawer.atTop() ? DRAWER : CHILD;
         if (Math.abs(dx) > Math.abs(dy)) return PAGES;
         if (scrolls(this, dy < 0 ? 1 : -1, downX, downY)) return CHILD;
-        if (dy < 0) return DRAWER;
-        if (cfg.shade) a.shade();
-        return CHILD;
+        if (dy < 0) return up() ? DONE : DRAWER;
+        if (cfg.down == 0) return CHILD;
+        a.act(cfg.down, "downApp");
+        return DONE;
+    }
+
+    /** A swipe up that began on an icon or a folder may have a meaning of its own. */
+    private boolean up() {
+        if (!cfg.folderUp && cfg.iconUp == 0) return false;
+        PageView p = downY >= dock.getTop() ? dock : pages.get(page());
+        View v = p.under(downX, downY - (p == dock ? dock.getTop() : pager.getTop()));
+        Item it = v == null ? null : (Item) v.getTag();
+        if (it == null || it.widget) return false;
+        if (it.folder) {
+            List<App> in = cfg.folderUp ? apps(it) : new ArrayList<>();
+            if (in.isEmpty()) return false;
+            a.launch(in.get(0), v);
+            return true;
+        }
+        App one = store.byKey.get(it.key);
+        if (cfg.iconUp == 0 || one == null) return false;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        dragX = downX;
+        dragY = downY;
+        itemMenu(it, one, false, null);
+        return true;
+    }
+
+    /** News of notifications: only the dots are drawn again. */
+    void dots() {
+        for (int n = -1; n < pages.size(); n++) {
+            PageView p = n < 0 ? dock : pages.get(n);
+            if (p != null) for (int i = 0; i < p.getChildCount(); i++) if (p.getChildAt(i) instanceof Cell) p.getChildAt(i).invalidate();
+        }
+        drawer.dots();
     }
 
     /** A list inside a widget scrolls by itself. */
@@ -916,7 +948,7 @@ final class HomeView extends FrameLayout {
         super.dispatchTouchEvent(stop);
         stop.recycle();
         if (it == null) {
-            new MenuView(ui).add(Art.WIDGETS, "Виджеты", a::pickWidget).add(Art.WALL, "Обои", a::wallpaper).add(Art.TUNE, "Настройки", a::settings)
+            new MenuView(ui).add(Art.WIDGETS, Str.s(R.string.widgets), a::pickWidget).add(Art.WALL, Str.s(R.string.wallpaper), a::wallpaper).add(Art.TUNE, Str.s(R.string.settings), a::settings)
                     .show(this, downX, downY, top, bottom);
             return;
         }
@@ -953,8 +985,9 @@ final class HomeView extends FrameLayout {
 
     private void itemMenu(Item it, App one, boolean isNew, Item parent) {
         MenuView m = new MenuView(ui);
-        if (it.widget) m.add(Art.RESIZE, "Изменить размер", () -> startResize(it));
-        if (isNew) m.add(Art.HOME, "На главный экран", () -> {
+        if (one != null) a.shortcuts(one, m);
+        if (it.widget) m.add(Art.RESIZE, Str.s(R.string.resize), () -> startResize(it));
+        if (isNew) m.add(Art.HOME, Str.s(R.string.to_home), () -> {
             if (!grid.place(store.items, it, page())) return;
             if (parent != null) leave(parent, it.key);
             store.save();
@@ -963,11 +996,11 @@ final class HomeView extends FrameLayout {
             build();
             goTo(it.page);
         });
-        else m.add(Art.REMOVE, "Убрать с экрана", () -> remove(it));
+        else m.add(Art.REMOVE, Str.s(R.string.off_home), () -> remove(it));
         if (one != null) {
-            m.add(Art.TUNE, "Настроить иконку", () -> a.fix(one));
-            m.add(Art.INFO, "О приложении", () -> a.info(one));
-            m.add(Art.DELETE, "Удалить с телефона", () -> a.uninstall(one));
+            m.add(Art.TUNE, Str.s(R.string.edit_icon), () -> a.fix(one));
+            m.add(Art.INFO, Str.s(R.string.about_app), () -> a.info(one));
+            m.add(Art.DELETE, Str.s(R.string.uninstall), () -> a.uninstall(one));
         }
         m.show(this, dragX, dragY, top, bottom);
     }
@@ -1435,7 +1468,7 @@ final class HomeView extends FrameLayout {
                 else c.drawRoundRect(r.left, r.top, r.right, r.bottom, px(22), px(22), paint);
             }
             boolean out = dragY < zone() && drawer.open < .5f;
-            String text = fresh ? "Отмена" : "Убрать";
+            String text = fresh ? Str.s(R.string.cancel) : Str.s(R.string.remove);
             float w = px(160), h = px(48), left = (getWidth() - w) / 2, up = top + px(14);
             paint.setColor(out ? ui.p.primary : ui.p.card);
             c.drawRoundRect(left, up, left + w, up + h, h / 2, h / 2, paint);

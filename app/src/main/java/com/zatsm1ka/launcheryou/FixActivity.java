@@ -41,7 +41,7 @@ public final class FixActivity extends Activity {
     private Bitmap picture(Fix f) {
         Cfg c = Cfg.load(this);
         int kind = f.kind == Fix.SAME ? c.themed ? Fix.THEMED : Fix.OWN : f.kind;
-        return Picture.draw(raw, ui.px(104), c.shape, kind, f, Look.icons(this, c));
+        return Store.get(this).face(app.name, raw, ui.px(104), c, kind, f, Look.icons(this, c));
     }
 
     private void show(int y) {
@@ -59,7 +59,7 @@ public final class FixActivity extends Activity {
             ImageView v = new ImageView(this);
             v.setImageBitmap(picture(i == 0 ? new Fix() : fix));
             one.addView(v, new LinearLayout.LayoutParams(ui.px(104), ui.px(104)));
-            TextView t = ui.text(i == 0 ? "Как у всех" : "Сейчас", 15, ui.p.text2, true);
+            TextView t = ui.text(i == 0 ? Str.s(R.string.as_all) : Str.s(R.string.now), 15, ui.p.text2, true);
             t.setPadding(0, ui.px(10), 0, 0);
             t.setGravity(Gravity.CENTER);
             one.addView(t);
@@ -68,26 +68,26 @@ public final class FixActivity extends Activity {
         }
 
         c = ui.card(body);
-        ui.section(c, "Вид");
-        ui.chips(c, new String[]{"Общий", "Родная", "Тема", "Акцент"}, fix.kind + 1, n -> {
+        ui.section(c, Str.s(R.string.look));
+        ui.chips(c, new String[]{Str.s(R.string.common), Str.s(R.string.original), Str.s(R.string.theme), Str.s(R.string.accent)}, fix.kind + 1, n -> {
             fix.kind = n - 1;
             now.setImageBitmap(picture(fix));
             hop();
         });
-        bar(c, "Размер картинки", fix.scale, 50, 150, "%", n -> fix.scale = n);
-        bar(c, "Выше или ниже", fix.up, -20, 20, "", n -> fix.up = n);
+        bar(c, Str.s(R.string.picture_size), fix.scale, 50, 150, "%", n -> fix.scale = n);
+        bar(c, Str.s(R.string.higher), fix.up, -20, 20, "", n -> fix.up = n);
 
         c = ui.card(body);
-        ui.section(c, "Имя");
+        ui.section(c, Str.s(R.string.name));
         name = ui.field(app.own, fix.name, 1);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(30)});
         c.addView(name);
 
         c = ui.card(body);
-        ui.toggle(c, "Скрыть из меню", null, fix.hidden, n -> fix.hidden = n == 1);
-        ui.hint(c, "Найти его можно будет в настройках: «Скрытые приложения».");
+        ui.toggle(c, Str.s(R.string.hide), null, fix.hidden, n -> fix.hidden = n == 1);
+        ui.hint(c, Str.s(R.string.hide_about));
 
-        body.addView(ui.button("Вернуть как было", false, v -> {
+        body.addView(ui.button(Str.s(R.string.undo), false, v -> {
             fix = new Fix();
             name.setText("");
             again();

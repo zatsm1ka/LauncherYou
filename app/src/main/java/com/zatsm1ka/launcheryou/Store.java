@@ -278,7 +278,7 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "8-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") 
+        String now = "9-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
                 + (cfg.themed || cfg.themedMenu || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;
@@ -302,6 +302,7 @@ final class Store {
         HashMap<String, App> map = new HashMap<>();
         StringBuilder text = new StringBuilder();
         boolean fresh = !scanned;
+        dress(cfg);
         for (UserHandle user : launcher.getProfiles()) {
             long serial = users.getSerialNumberForUser(user);
             for (LauncherActivityInfo info : launcher.getActivityList(null, user)) {
@@ -326,8 +327,8 @@ final class Store {
                         app = new App(key, info.getComponentName(), user, String.valueOf(info.getLabel()), fix);
                         Drawable d = load(info);
                         int home = fix.kind == Fix.SAME ? cfg.themed ? Fix.THEMED : Fix.OWN : fix.kind, menu = fix.kind == Fix.SAME ? cfg.themedMenu ? Fix.THEMED : Fix.OWN : fix.kind;
-                        app.icon = badge(Picture.draw(d, size, cfg.shape, home, fix, pal), user);
-                        app.menu = home == menu ? app.icon : badge(Picture.draw(d, size, cfg.shape, menu, fix, pal), user);
+                        app.icon = badge(face(app.name, d, size, cfg, home, fix, pal), user);
+                        app.menu = home == menu ? app.icon : badge(face(app.name, d, size, cfg, menu, fix, pal), user);
                         keep(key, app.icon, false);
                         if (home != menu) keep(key, app.menu, true);
                         else new File(pictures(), file(key, true)).delete();
@@ -357,6 +358,70 @@ final class Store {
         } catch (java.io.IOException e) {
             if (out != null) f.failWrite(out);
         }
+    }
+
+    /** The chosen pack, read once. */
+    private volatile Pack pack;
+
+    private long age(String name) {
+        try {
+            return c.getPackageManager().getPackageInfo(name, 0).lastUpdateTime;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return 0;
+        }
+    }
+
+    /** Reads the pack when it is needed. Slow: not on the main thread. */
+    synchronized void dress(Cfg cfg) {
+        if (cfg.pack.isEmpty()) {
+            pack = null;
+            return;
+        }
+        java.util.Set<String> wanted = new java.util.HashSet<>();
+        for (UserHandle user : launcher.getProfiles()) for (LauncherActivityInfo i : launcher.getActivityList(null, user)) wanted.add(i.getComponentName().getPackageName() + "/" + i.getComponentName().getClassName());
+        String now = cfg.pack + age(cfg.pack) + wanted.hashCode();
+        if (now.equals(dressed)) return;
+        dressed = now;
+        pack = Pack.load(c, cfg.pack, wanted);
+    }
+
+    private String dressed = "";
+
+    /** One icon as the settings want it. */
+    Bitmap face(ComponentName name, Drawable d, int size, Cfg cfg, int kind, Fix fix, Pal pal) {
+        Pack p = pack;
+        if (p != null && p.name.equals(cfg.pack) && fix.kind == Fix.SAME && kind == Fix.OWN) {
+            Bitmap b = p.draw(name.getPackageName() + "/" + name.getClassName(), d, size, cfg.shape, fix, pal);
+            if (b != null) return b;
+        }
+        return Picture.draw(d, size, cfg.shape, kind, fix, pal);
+    }
+
+    /** Puts these apps into one folder on the first free place. @return false when there is none */
+    boolean collect(List<App> list, String name) {
+        Item f = null;
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (App a : list) {
+            keys.add(a.key);
+            if (f == null) f = Item.app(a.key, a.label);
+            else f.join(Item.app(a.key, a.label));
+        }
+        if (f == null || !f.folder) return false;
+        f.label = name;
+        List<Item> before = new ArrayList<>(items);
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Item x = items.get(i);
+            if (!x.widget && !x.folder && x.page != Item.DOCK && keys.contains(x.key)) items.remove(i);
+        }
+        if (!Cfg.load(c).grid().place(items, f, 0)) {
+            items.clear();
+            items.addAll(before);
+            return false;
+        }
+        Grid.closeGaps(items);
+        changes++;
+        save();
+        return true;
     }
 
     private void keep(String key, Bitmap b, boolean menu) {

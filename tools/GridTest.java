@@ -65,6 +65,10 @@ public class GridTest {
             ok(Math.abs((Spring.at(1e-5, .3, 1, 4, w, z) - .3) / 1e-5 - 4) < .01, "and with its speed");
             ok(Math.abs(Spring.at(2, .3, 1, 4, w, z) - 1) < 1e-3, "and stops");
         }
+        Object[][] sorts = {{-1, "com.ftband.mono", Groups.MONEY}, {-1, "ua.privatbank.ap24", Groups.MONEY}, {4, "org.example", Groups.TALK}, {0, "com.any", Groups.GAMES}, {-1, "com.zhiliaoapp.musically", Groups.TALK},
+                {-1, "com.google.android.youtube", Groups.MEDIA}, {-1, "com.spotify.music", Groups.MEDIA}, {-1, "com.google.android.apps.maps", Groups.WAYS}, {-1, "ua.novaposhta", Groups.SHOPS}, {-1, "org.telegyou.lite", Groups.TALK},
+                {-1, "com.android.settings", -1}, {-1, "com.example.player2x", -1}, {-1, "com.google.android.gm", Groups.WORK}, {-1, "com.antivirus", -1}, {-1, "ua.com.rozetka.shop", Groups.SHOPS}};
+        for (Object[] x : sorts) if (Groups.of((Integer) x[0], (String) x[1]) != (Integer) x[2]) throw new AssertionError(x[1] + " " + Groups.of((Integer) x[0], (String) x[1]));
         System.out.println("grid and search: ok");
     }
 }

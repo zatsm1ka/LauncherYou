@@ -73,7 +73,13 @@ public final class HomeActivity extends Activity implements Store.Listener {
         b.putInt("pending", pending);
     }
 
-    private String state() { return Look.hash(this) + " " + store.changes + " " + new java.util.TreeMap<>(Cfg.prefs(this).getAll()); }
+    /** The power saver may switch turbo on and off. */
+    private final android.content.BroadcastReceiver saver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) { if (!state.equals(state())) show(); }
+    };
+
+    private String state() { return Look.hash(this) + " " + Cfg.load(this).turbo + " " + store.changes + " " + new java.util.TreeMap<>(Cfg.prefs(this).getAll()); }
 
     private void show() {
         state = state();
@@ -102,6 +108,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
     protected void onStart() {
         super.onStart();
         store.awake(true);
+        Dots.changed = () -> { if (home != null) home.dots(); };
+        if (home != null && Cfg.load(this).dots) home.dots();
+        registerReceiver(saver, new android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
         try {
             host.startListening();
         } catch (RuntimeException e) {
@@ -117,6 +126,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
         forget();
         swiped = false;
         store.awake(false);
+        Dots.changed = null;
+        unregisterReceiver(saver);
         home.rest();
         try {
             host.stopListening();
@@ -305,7 +316,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
             Log.w("LauncherYou", "launch " + app.key, e);
             home.rest();
             home.calm();
-            say("Не получилось открыть «" + app.label + "»");
+            say(Str.s(R.string.no_open_) + app.label + Str.s(R.string.quote));
             store.rescan();
         }
     }
@@ -314,7 +325,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         try {
             ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).startAppDetailsActivity(app.name, app.user, null, null);
         } catch (RuntimeException e) {
-            say("Не получилось открыть настройки приложения");
+            say(Str.s(R.string.no_info));
         }
     }
 
@@ -322,12 +333,61 @@ public final class HomeActivity extends Activity implements Store.Listener {
 
     void copy(String s) {
         ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("LauncherYou", s));
-        say("Скопировано: " + s);
+        say(Str.s(R.string.copied_) + s);
     }
 
     /** Two taps switch the screen off. */
     void lock() {
-        if (!LockService.lock()) say("Включи LauncherYou в специальных возможностях: Настройки лаунчера → Двойной тап");
+        if (!LockService.lock()) say(Str.s(R.string.turn_on_lock));
+    }
+
+    static final int NOTHING = 0, LOCK = 1, SHADE = 2, TILES = 3, MENU = 4, FIND = 5, SETUP = 6, APP = 7;
+
+    /** What a gesture does. @param key where the chosen app is kept */
+    void act(int what, String key) {
+        switch (what) {
+            case LOCK: lock(); break;
+            case SHADE: bar("expandNotificationsPanel"); break;
+            case TILES: bar("expandSettingsPanel"); break;
+            case MENU: home.openDrawer(true); break;
+            case FIND:
+                home.openDrawer(true);
+                home.postDelayed(() -> home.drawer.keyboard(true), 260);
+                break;
+            case SETUP: settings(); break;
+            case APP:
+                App app = store.byKey.get(Cfg.word(Cfg.prefs(this), key));
+                if (app != null) launch(app, null);
+                else say(Str.s(R.string.a_lost));
+                break;
+        }
+    }
+
+    /** Quick actions of an app, on top of its menu. Only the main launcher may see them. */
+    void shortcuts(App app, MenuView to) {
+        LauncherApps all = (LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE);
+        try {
+            if (!all.hasShortcutHostPermission()) return;
+            LauncherApps.ShortcutQuery q = new LauncherApps.ShortcutQuery().setPackage(app.name.getPackageName()).setActivity(app.name)
+                    .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST);
+            java.util.List<android.content.pm.ShortcutInfo> list = all.getShortcuts(q, app.user);
+            if (list == null) return;
+            java.util.Collections.sort(list, (a, b) -> a.isDeclaredInManifest() != b.isDeclaredInManifest() ? a.isDeclaredInManifest() ? -1 : 1 : Integer.compare(a.getRank(), b.getRank()));
+            int n = 0;
+            for (android.content.pm.ShortcutInfo s : list) {
+                if (!s.isEnabled() || s.getShortLabel() == null || n++ == 4) continue;
+                to.add(all.getShortcutIconDrawable(s, 0), String.valueOf(s.getShortLabel()), () -> {
+                    try {
+                        all.startShortcut(s, null, null);
+                    } catch (RuntimeException e) {
+                        say(Str.s(R.string.no_open_) + s.getShortLabel() + Str.s(R.string.quote));
+                    }
+                });
+            }
+            if (n > 0) to.line();
+        } catch (RuntimeException e) {
+            Log.i("LauncherYou", "shortcuts " + app.key, e);
+        }
     }
 
     void uninstall(App app) {
@@ -341,20 +401,20 @@ public final class HomeActivity extends Activity implements Store.Listener {
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             Log.w("LauncherYou", "start " + i, e);
-            say("На этом телефоне это не открылось");
+            say(Str.s(R.string.not_here));
             return false;
         }
     }
 
-    void wallpaper() { start(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Обои"), -1); }
+    void wallpaper() { start(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), Str.s(R.string.wallpaper)), -1); }
 
     void settings() { start(new Intent(this, SettingsActivity.class), -1); }
 
     /** The notification shade. There is no public call for it, so on some systems nothing happens. */
-    void shade() {
+    private void bar(String what) {
         try {
             Object bar = getSystemService("statusbar");
-            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(bar);
+            Class.forName("android.app.StatusBarManager").getMethod(what).invoke(bar);
         } catch (Exception e) {
             Log.i("LauncherYou", "shade", e);
         }
@@ -428,7 +488,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         AppWidgetProviderInfo info = widgets.getAppWidgetInfo(id);
         if (info == null) {
             host.deleteAppWidgetId(id);
-            say("Виджет не добавился");
+            say(Str.s(R.string.widget_failed));
             return;
         }
         Grid grid = Cfg.load(this).grid();
@@ -439,7 +499,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         Item i = Item.widget(App.key(serial, info.provider), String.valueOf(info.loadLabel(getPackageManager())), id, w, h);
         if (!grid.place(store.items, i, home.page())) {
             host.deleteAppWidgetId(id);
-            say("На экранах нет места для виджета");
+            say(Str.s(R.string.no_room_widget));
             return;
         }
         store.save();
@@ -471,10 +531,10 @@ public final class HomeActivity extends Activity implements Store.Listener {
             AppWidgetProviderInfo info = widgets.getAppWidgetInfo(i.widgetId);
             if (info == null) info = again(i);
             if (info == null) {
-                TextView t = home.ui.text(i.label + "\nвиджет недоступен", 14, home.ui.p.text2, false);
+                TextView t = home.ui.text(i.label + Str.s(R.string.widget_gone), 14, home.ui.p.text2, false);
                 t.setGravity(Gravity.CENTER);
                 t.setBackground(home.ui.shape(home.ui.p.card, 24));
-                t.setText(i.label + "\nНажми, чтобы вернуть");
+                t.setText(i.label + Str.s(R.string.widget_back));
                 t.setOnClickListener(x -> {
                     ComponentName n = provider(i);
                     store.items.remove(i);

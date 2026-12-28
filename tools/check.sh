@@ -51,10 +51,10 @@ sw 50 70 50 25 250 4; shot drawer; $A shell dumpsys window | grep -E "mCurrentFo
 for n in 1 2 3; do sw 50 75 50 30 200 1; done; for n in 1 2 3 4; do sw 50 30 50 75 200 1; done; $A shell input keyevent 3; sleep 1
 for n in 1 2 3; do sw 50 70 50 25 200 1; $A shell input keyevent 4; sleep 1; done
 echo "плавность:"; $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames:|50th|90th|95th"
-sw 50 70 50 25; press "Найти приложение" >/dev/null; $A shell input tap $((W / 2)) $((H * 8 / 100)); sleep 2; $A shell input text "set"; sleep 2; shot search
+sw 50 70 50 25; press "Find an app" >/dev/null; $A shell input tap $((W / 2)) $((H * 8 / 100)); sleep 2; $A shell input text "set"; sleep 2; shot search
 $A shell input keyevent 66; sleep 4; echo "поиск открыл: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 $A shell input keyevent 3; sleep 2
-hold 50 40; shot menu; press "Виджеты"; sleep 4; shot widgets
+hold 50 40; shot menu; press "Widgets"; sleep 4; shot widgets
 $A shell input tap $((W / 2)) $((H * 30 / 100)); sleep 3; press "Create|Allow|Создать|Разрешить"; sleep 4; shot widget1
 $A shell input tap $((W / 2)) $((H * 80 / 100)); sleep 1
 # иконку из нижнего ряда на середину экрана
@@ -62,17 +62,17 @@ $A shell input draganddrop $((W * 12 / 100)) $((H * 93 / 100)) $((W * 60 / 100))
 # папка: одна иконка на другую
 D1=$(where "Settings"); D2=$(where "Gallery|Photos"); echo "папка: $D1 → $D2"
 $A shell input draganddrop $D1 $D2 1800; sleep 3; shot folder1
-press "Папка.*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
+press "Folder .*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
 hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
-XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Настроить иконку"; sleep 3; press "Акцент"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
+XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Edit icon"; sleep 3; press "Accent"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1; sw 50 80 50 25 500 2; shot settings2; sw 50 25 50 90 300 2
-press "Иконки"; sleep 2; shot icons; press "Печенька"; sleep 1; press "Тематические иконки.*"; sleep 2; shot icons2; press "Назад"; sleep 1
-press "Сетка"; sleep 2; shot grid; press "Строки: больше"; press "Меню"; sleep 2; shot grid2; press "Назад"; sleep 1
-press "Пресеты"; sleep 3; shot presets1
-find "Применить: Material You"; press "Применить: Material You"; sleep 3; shot presets2
+press "Icons"; sleep 2; shot icons; press "Cookie"; sleep 1; press "Themed icons.*"; sleep 2; shot icons2; press "Back"; sleep 1
+press "Grid"; sleep 2; shot grid; press "Rows: more"; press "Menu"; sleep 2; shot grid2; press "Back"; sleep 1
+press "Presets"; sleep 3; shot presets1
+find "Apply: Material You"; press "Apply: Material You"; sleep 3; shot presets2
 $A shell input keyevent 3; sleep 5; shot themed
 sw 50 70 50 25; shot themeddrawer; $A shell input tap $((W / 2)) $((H * 8 / 100)); sleep 2; $A shell input text "12*3.5"; sleep 2; shot calc; $A shell input keyevent 3; sleep 2
-$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Пресеты"; sleep 2; find "Применить: Всё под рукой"; press "Применить: Всё под рукой"; sleep 3
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Presets"; sleep 2; find "Apply: Everything at hand"; press "Apply: Everything at hand"; sleep 3
 $A shell input keyevent 3; sleep 4; shot dense; sw 50 70 50 25; shot letters; $A shell input keyevent 3; sleep 2
 # запуск и возврат: кадры по дороге
 take() { $A exec-out cat /sdcard/$1.png > s.png; shot2 $1; }
@@ -82,8 +82,8 @@ $A shell "input keyevent 3; screencap -p /sdcard/b1.png; screencap -p /sdcard/b2
 for n in 1 2 3 4 5 6; do $A shell "input tap $XY; sleep 0.5; input keyevent 3; sleep 0.4"; done
 $A shell "sleep 1; input tap $XY"; sleep 5; echo "после частых нажатий открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 $A shell input keyevent 3; sleep 3; shot after
-XY=$(where "Папка.*"); $A shell "input tap $XY; screencap -p /sdcard/f1.png"; sleep 1; take f1; $A shell input keyevent 4; sleep 1
-$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Пресеты"; sleep 2; sw 50 75 50 40 500 2; shot presets3
+XY=$(where "Folder .*"); $A shell "input tap $XY; screencap -p /sdcard/f1.png"; sleep 1; take f1; $A shell input keyevent 4; sleep 1
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Presets"; sleep 2; sw 50 75 50 40 500 2; shot presets3
 # жест «домой»: систему спрашивает, где иконка (Android 11+)
 if [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
   $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 8; $A shell input keyevent 3; sleep 4
@@ -92,6 +92,22 @@ if [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
   $A shell "input swipe $((W / 2)) $((H - 5)) $((W / 2)) $((H * 55 / 100)) 250 & screencap -p /sdcard/g1.png; screencap -p /sdcard/g2.png; screencap -p /sdcard/g3.png; screencap -p /sdcard/g4.png; screencap -p /sdcard/g5.png; wait"; sleep 3
   for n in 1 2 3 4 5; do take g$n; done; shot g6; $A logcat -d | grep "gesture" | grep LauncherYou | cut -c1-200 | tail -5
 fi
+# новое: быстрые действия, жесты, точки, пак иконок, умные папки, энергосбережение, языки
+XY=$(where "Settings"); $A shell input swipe $XY $XY 900; sleep 3; shot actions; $A shell input keyevent 4; sleep 2
+BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); PL=$(ls -d $ANDROID_HOME/platforms/android-3[0-9] | sort -V | tail -1)
+$BT/aapt2 compile --dir tools/pack/res -o pack.zip && $BT/aapt2 link -I $PL/android.jar --manifest tools/pack/AndroidManifest.xml -o pack.apk pack.zip
+keytool -genkeypair -keystore pack.jks -storepass 123456 -alias a -keyalg RSA -dname CN=a -validity 30 2>/dev/null; $BT/apksigner sign --ks pack.jks --ks-pass pass:123456 pack.apk && $A install -r pack.apk | tail -1
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Icons"; sleep 2; find "Icon pack"; press "Icon pack"; sleep 2; shot packs; press "Test pack"; sleep 4
+find "Notification dots"; press "Notification dots.*"; sleep 2; shot dots1; $A shell cmd notification allow_listener $P/$P.Dots; sleep 2; press "Back"; sleep 1
+press "Gestures"; sleep 2; press "Double tap"; sleep 2; shot gest1; press "Search"; sleep 2; shot gest2; press "Back"; sleep 1
+press "Smart folders"; sleep 3; shot smart; press "Make a folder"; sleep 3
+$A shell cmd notification post -t Test tag "Hello" >/dev/null 2>&1
+$A shell input keyevent 3; sleep 8; shot packed; sw 50 70 50 25 250 3; shot packed2; $A shell input keyevent 3; sleep 2
+$A logcat -d | grep "LauncherYou: pack" | cut -c1-160 | tail -3
+$A shell "input tap $((W / 2)) $((H * 60 / 100)); input tap $((W / 2)) $((H * 60 / 100))"; sleep 3; shot twotaps; $A shell input keyevent 3; sleep 2
+if [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then for L in uk ru; do
+  $A shell cmd locale set-app-locales $P --user 0 --locales $L; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 4; shot lang$L; sw 50 80 50 25 500 2; shot lang2$L
+done; $A shell cmd locale set-app-locales $P --user 0 --locales en; sleep 2; $A shell input keyevent 3; sleep 4; fi
 # сколько лаунчер работает, когда ничего не происходит: секунды процессора и кадры за 30 секунд
 load() {
   PID=$($A shell pidof $P | tr -d '\r'); HZ=100
@@ -104,7 +120,7 @@ sw 50 70 50 25 250 5; load "меню открыто"; $A shell input keyevent 3;
 $A shell am start -n com.android.settings/.Settings >/dev/null; sleep 10; load "поверх другое приложение"
 $A shell input keyevent 26; sleep 5; load "экран выключен"; $A shell input keyevent 26; $A shell wm dismiss-keyguard; sleep 3
 # цвет лаунчера
-$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; C=$(where "Цвет лаунчера"); echo "цвет: $C"; $A shell input tap $((W * 74 / 100)) $((${C#* } + H * 5 / 100)); sleep 3; shot color1
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; C=$(where "Launcher color"); echo "цвет: $C"; $A shell input tap $((W * 74 / 100)) $((${C#* } + H * 5 / 100)); sleep 3; shot color1
 $A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; shot color2; $A shell input keyevent 3; sleep 2
 $A shell am force-stop $P; $A shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME | grep -E "TotalTime|Activity"; sleep 1; shot restart
 echo "память:"; $A shell dumpsys meminfo $P | grep -E "TOTAL( PSS)?:|TOTAL " | head -2

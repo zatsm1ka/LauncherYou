@@ -15,9 +15,15 @@ final class Cfg {
     final int veil;
     /** Color of the launcher and the themed icons: -1 as the phone, 0..359 a hue, 360 grey. */
     final int hue;
-    final boolean labels, half, turbo, themed, themedMenu, letters, often, shade, lock, card;
+    final boolean labels, half, turbo, themed, themedMenu, letters, often, card, saver, dots, folderUp;
+    /** What double tap, swipe down and swipe up over an icon do; see HomeActivity.act. */
+    final int tap2, down, iconUp;
+    /** Package of the icon pack, empty for none. */
+    final String pack;
+    /** Turbo as it is set, without the power saver. */
+    final boolean turboSet;
 
-    private Cfg(SharedPreferences p) {
+    private Cfg(SharedPreferences p, boolean saving) {
         cols = num(p, "cols", 4, 3, 7);
         rows = num(p, "rows", 6, 4, 9);
         dock = num(p, "dock", 5, 3, 7);
@@ -32,13 +38,20 @@ final class Cfg {
         hue = num(p, "hue", -1, -1, 360);
         labels = yes(p, "labels", true);
         half = yes(p, "half", true);
-        turbo = yes(p, "turbo", false);
+        turboSet = yes(p, "turbo", false);
+        saver = yes(p, "saver", false);
+        turbo = turboSet || saver && saving;
+        dots = yes(p, "dots", false);
+        folderUp = yes(p, "folderUp", false);
+        // two switches of the first versions became a choice
+        tap2 = num(p, "tap2", yes(p, "lock", false) ? 1 : 0, 0, 7);
+        down = num(p, "down", yes(p, "shade", true) ? 2 : 0, 0, 7);
+        iconUp = num(p, "iconUp", 0, 0, 1);
+        pack = word(p, "pack");
         themed = yes(p, "themed", false);
         themedMenu = yes(p, "themedMenu", false);
         letters = yes(p, "letters", false);
         often = yes(p, "often", true);
-        shade = yes(p, "shade", true);
-        lock = yes(p, "lock", false);
         card = yes(p, "card", true);
     }
 
@@ -62,7 +75,17 @@ final class Cfg {
 
     static int hue(Context c) { return num(prefs(c), "hue", -1, -1, 360); }
 
-    static Cfg load(Context c) { return new Cfg(prefs(c)); }
+    static Cfg load(Context c) {
+        SharedPreferences p = prefs(c);
+        return new Cfg(p, yes(p, "saver", false) && ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).isPowerSaveMode());
+    }
+
+    static String word(SharedPreferences p, String key) {
+        Object v = p.getAll().get(key);
+        return v instanceof String && ((String) v).matches(WORD) ? (String) v : "";
+    }
+
+    private static final String WORD = "[A-Za-z0-9_./$-]{1,240}";
 
     Grid grid() { return new Grid(cols, rows, dock, half); }
 
@@ -79,7 +102,7 @@ final class Cfg {
     static String write(Context c) {
         StringBuilder b = new StringBuilder();
         for (Map.Entry<String, ?> e : new TreeMap<>(prefs(c).getAll()).entrySet()) {
-            if (e.getValue() instanceof Integer || e.getValue() instanceof Boolean) b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+            if (e.getValue() instanceof Integer || e.getValue() instanceof Boolean || e.getValue() instanceof String && ((String) e.getValue()).matches(WORD)) b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
         }
         return b.toString();
     }
@@ -89,10 +112,11 @@ final class Cfg {
         SharedPreferences.Editor e = prefs(c).edit().clear();
         for (String line : text.split("\n")) {
             int n = line.indexOf('=');
-            if (n < 1 || !line.substring(0, n).matches("[a-zA-Z]{2,20}")) continue;
+            if (n < 1 || !line.substring(0, n).matches("[a-zA-Z0-9]{2,20}")) continue;
             String v = line.substring(n + 1).trim();
             if (v.equals("true") || v.equals("false")) e.putBoolean(line.substring(0, n), v.equals("true"));
             else if (v.matches("-?[0-9]{1,6}")) e.putInt(line.substring(0, n), Integer.parseInt(v));
+            else if (line.substring(0, n).matches("pack|tap2App|downApp") && v.matches(WORD)) e.putString(line.substring(0, n), v);
         }
         e.apply();
     }

@@ -39,14 +39,34 @@ final class MenuView extends FrameLayout {
 
     boolean leaving() { return leaving; }
 
-    MenuView add(String icon, String name, Runnable run) {
+    MenuView add(String icon, String name, Runnable run) { return add(new Ui.IconView(ui.a, icon, ui.p.primary), name, run); }
+
+    /** A line with a picture of an app. */
+    MenuView add(android.graphics.drawable.Drawable icon, String name, Runnable run) {
+        android.widget.ImageView v = new android.widget.ImageView(ui.a);
+        v.setImageDrawable(icon);
+        return add(v, name, run);
+    }
+
+    /** Parts the quick actions from the rest. */
+    void line() {
+        View v = new View(ui.a);
+        v.setBackgroundColor(ui.p.card2);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ui.px(2));
+        lp.setMargins(ui.px(18), ui.px(4), ui.px(18), ui.px(4));
+        card.addView(v, lp);
+    }
+
+    private MenuView add(View icon, String name, Runnable run) {
         LinearLayout r = ui.row();
         r.setMinimumHeight(ui.px(52));
         r.setPadding(ui.px(18), 0, ui.px(18), 0);
-        r.addView(new Ui.IconView(ui.a, icon, ui.p.primary), new LinearLayout.LayoutParams(ui.px(24), ui.px(24)));
+        r.addView(icon, new LinearLayout.LayoutParams(ui.px(24), ui.px(24)));
         TextView t = ui.text(name, 16, ui.p.text, false);
         t.setPadding(ui.px(16), 0, 0, 0);
         t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         r.addView(t);
         r.setOnClickListener(v -> {
             close();

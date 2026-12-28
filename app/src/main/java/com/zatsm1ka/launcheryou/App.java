@@ -10,6 +10,8 @@ final class App {
     final ComponentName name;
     final UserHandle user;
     final boolean hidden;
+    /** Profile number and package. */
+    final String pack;
     /** For the home screen and for the drawer; often the same picture. */
     volatile Bitmap icon, menu;
 
@@ -21,6 +23,7 @@ final class App {
         this.own = own;
         label = fix.name.isEmpty() ? own : fix.name;
         hidden = fix.hidden;
+        pack = key.substring(0, key.lastIndexOf('/'));
         search = Search.plain(label.equals(own) ? own : label + " " + own);
     }
 

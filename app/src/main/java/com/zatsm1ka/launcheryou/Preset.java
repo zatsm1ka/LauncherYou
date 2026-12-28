@@ -38,10 +38,10 @@ final class Preset {
 
     static List<Preset> ready() {
         List<Preset> l = new ArrayList<>();
-        l.add(new Preset("Material You", "Печенька в цвет обоев", "shape=2\nthemed=true\nthemedMenu=true\ncols=4\nrows=6\ndock=5\nicon=106\n", null, null));
-        l.add(new Preset("Чистый", "Без подписей", "shape=0\nlabels=false\ncard=false\ncols=4\nrows=6\ndock=4\nicon=108\nback=2\n", null, null));
-        l.add(new Preset("Минимал", "Крупно, в один цвет", "shape=1\nthemed=true\nlabels=false\ncols=3\nrows=5\ndock=3\nicon=122\nside=24\noften=false\ncard=false\n", null, null));
-        l.add(new Preset("Всё под рукой", "Плотная сетка", "shape=1\ncols=5\nrows=8\ndock=6\nicon=88\ntext=11\ndrawerCols=5\nletters=true\nside=8\n", null, null));
+        l.add(new Preset("Material You", Str.s(R.string.p_you), "shape=2\nthemed=true\nthemedMenu=true\ncols=4\nrows=6\ndock=5\nicon=106\n", null, null));
+        l.add(new Preset(Str.s(R.string.p_clean), Str.s(R.string.p_clean2), "shape=0\nlabels=false\ncard=false\ncols=4\nrows=6\ndock=4\nicon=108\nback=2\n", null, null));
+        l.add(new Preset(Str.s(R.string.p_min), Str.s(R.string.p_min2), "shape=1\nthemed=true\nlabels=false\ncols=3\nrows=5\ndock=3\nicon=122\nside=24\noften=false\ncard=false\n", null, null));
+        l.add(new Preset(Str.s(R.string.p_all), Str.s(R.string.p_all2), "shape=1\ncols=5\nrows=8\ndock=6\nicon=88\ntext=11\ndrawerCols=5\nletters=true\nside=8\n", null, null));
         return l;
     }
 
@@ -78,7 +78,7 @@ final class Preset {
         String[] p = s.replace("\r", "").split("\n---\n", -1);
         if (p.length != 3 || !p[0].startsWith(HEAD + "\n")) return null;
         String name = p[0].substring(HEAD.length() + 1).replace("\n", " ").trim();
-        return new Preset(name.length() > 40 ? name.substring(0, 40) : name, "Свой, с расстановкой", p[1], p[2], f);
+        return new Preset(name.length() > 40 ? name.substring(0, 40) : name, Str.s(R.string.p_own), p[1], p[2], f);
     }
 
     String write() { return HEAD + "\n" + name + "\n---\n" + settings + "\n---\n" + (layout == null ? "" : layout); }
@@ -110,7 +110,7 @@ final class Preset {
     void apply(Context c) {
         StringBuilder all = new StringBuilder(settings).append('\n');
         // a ready look changes the look only: how the phone moves and reacts stays
-        if (layout == null) for (String l : Cfg.write(c).split("\n")) if (l.matches("(turbo|motion|half|shade|lock|hue)=.*")) all.append(l).append('\n');
+        if (layout == null) for (String l : Cfg.write(c).split("\n")) if (l.matches("(turbo|motion|half|shade|lock|hue|saver|dots|tap2|down|iconUp|folderUp|tap2App|downApp)=.*")) all.append(l).append('\n');
         Cfg.read(c, all.toString());
         if (layout != null) Store.get(c).replace(Store.get(c).items.isEmpty() && layout.isEmpty() ? new ArrayList<>() : Store.read(layout));
     }

@@ -72,7 +72,7 @@ public final class WidgetsActivity extends Activity {
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(false, outer);
         body.setPadding(ui.px(16), 0, ui.px(16), 0);
-        ui.head(body, "Виджеты");
+        ui.head(body, Str.s(R.string.widgets));
         ListView list = new ListView(this);
         list.setDivider(new ColorDrawable(0));
         list.setDividerHeight(ui.px(12));
@@ -84,7 +84,7 @@ public final class WidgetsActivity extends Activity {
             finish();
         });
         body.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        if (rows.isEmpty()) body.addView(ui.text("На телефоне нет виджетов", 17, ui.onPage(), false), 1);
+        if (rows.isEmpty()) body.addView(ui.text(Str.s(R.string.no_widgets), 17, ui.onPage(), false), 1);
         setContentView(outer[0]);
     }
 

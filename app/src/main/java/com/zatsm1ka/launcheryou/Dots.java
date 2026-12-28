@@ -1,0 +1,83 @@
+package com.zatsm1ka.launcheryou;
+
+import android.app.Notification;
+import android.content.ComponentName;
+import android.content.Context;
+import android.os.UserHandle;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/** Which apps have something new. Only their names are taken; texts of notifications are never read or kept. */
+public final class Dots extends NotificationListenerService {
+    /** Told on the main thread when the set of apps changes. */
+    static Runnable changed;
+    private static final Map<String, String> ALL = new HashMap<>();
+    private static Set<String> apps = new HashSet<>();
+
+    /** @param app profile number and package, "0/com.example" */
+    static boolean on(String app) { return apps.contains(app); }
+
+    static boolean allowed(Context c) {
+        String s = android.provider.Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+        return s != null && s.contains(new ComponentName(c, Dots.class).flattenToString());
+    }
+
+    /** After the switch in the settings. */
+    static void wake(Context c) { if (allowed(c)) requestRebind(new ComponentName(c, Dots.class)); }
+
+    @Override
+    public void onListenerConnected() {
+        if (!Cfg.load(this).dots) {
+            // switched off here: then nothing is received at all
+            requestUnbind();
+            return;
+        }
+        ALL.clear();
+        try {
+            StatusBarNotification[] now = getActiveNotifications();
+            if (now != null) for (StatusBarNotification n : now) add(n);
+        } catch (RuntimeException e) {
+            android.util.Log.i("LauncherYou", "dots", e);
+        }
+        tell();
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        ALL.clear();
+        tell();
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification n) {
+        add(n);
+        tell();
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification n) {
+        ALL.remove(n.getKey());
+        tell();
+    }
+
+    private void add(StatusBarNotification n) {
+        Ranking r = new Ranking();
+        RankingMap all = getCurrentRanking();
+        boolean show = n.isClearable() && (n.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) == 0 && (all == null || !all.getRanking(n.getKey(), r) || r.canShowBadge());
+        UserHandle u = n.getUser();
+        if (show) ALL.put(n.getKey(), Store.get(this).serial(u) + "/" + n.getPackageName());
+        else ALL.remove(n.getKey());
+    }
+
+    private static void tell() {
+        Set<String> now = new HashSet<>(ALL.values());
+        if (now.equals(apps)) return;
+        apps = now;
+        if (changed != null) changed.run();
+    }
+}

@@ -54,7 +54,7 @@ final class FolderView extends FrameLayout {
         title.setBackground(null);
         title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
         title.setSelectAllOnFocus(true);
-        title.setContentDescription("Имя папки");
+        title.setContentDescription(Str.s(R.string.folder_name));
         card.addView(title, new LinearLayout.LayoutParams(-1, ui.px(48)));
         grid = new GridLayout(a);
         List<App> apps = home.apps(item);

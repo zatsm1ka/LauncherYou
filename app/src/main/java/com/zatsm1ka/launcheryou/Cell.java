@@ -21,7 +21,8 @@ final class Cell extends View {
     private final boolean labels, menu;
     private final int size, plate, shape;
     private final Spring press;
-    private final boolean turbo;
+    private final boolean turbo, dots;
+    private int dot;
     App app;
     /** Stands in the bottom row. */
     boolean dock;
@@ -38,6 +39,8 @@ final class Cell extends View {
         this.menu = menu;
         this.plate = plate;
         turbo = cfg.turbo;
+        dots = cfg.dots;
+        if (dots) dot = Look.pal(c).primary;
         shape = cfg.shape;
         size = cfg.iconPx(c);
         text.setTextSize(cfg.text * dp);
@@ -59,7 +62,7 @@ final class Cell extends View {
         this.app = app;
         this.folder = folder;
         this.label = label;
-        setContentDescription(folder == null ? label : "Папка " + label);
+        setContentDescription(folder == null ? label : Str.s(R.string.folder_) + label);
         cut = -1;
         invalidate();
     }
@@ -73,6 +76,12 @@ final class Cell extends View {
         float x = (getWidth() - s) / 2, y = Math.max(0, (getHeight() - s - line) / 2);
         rect.set(x, y, x + s, y + s);
         return rect;
+    }
+
+    private boolean news() {
+        if (app != null) return Dots.on(app.pack);
+        if (folder != null) for (App a : folder) if (Dots.on(a.pack)) return true;
+        return false;
     }
 
     private Bitmap of(App a) { return a == null ? null : menu ? a.menu : a.icon; }
@@ -101,6 +110,12 @@ final class Cell extends View {
         } else {
             paint.setColor(0x55808080);
             c.drawCircle(r.centerX(), r.centerY(), r.width() / 2, paint);
+            paint.setColor(0xFF000000);
+        }
+        if (dots && news()) {
+            float s = Math.max(4.5f * dp, r.width() * .11f);
+            paint.setColor(dot);
+            c.drawCircle(r.right - s * 1.1f, r.top + s * 1.1f, s, paint);
             paint.setColor(0xFF000000);
         }
         if (!labels) return;

@@ -253,10 +253,10 @@ final class Ui {
         r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         final Knob k = new Knob(on, p.primary, p.onPrimary, p.dark ? p.card2 : Tone.of(82, 9, Tone.lch(p.primary)[2]));
         r.addView(k, new LinearLayout.LayoutParams(px(56), px(34)));
-        r.setContentDescription(name + (on ? ": включено" : ": выключено"));
+        r.setContentDescription(name + (on ? Str.s(R.string._on) : Str.s(R.string._off)));
         r.setOnClickListener(v -> {
             boolean now = k.flip();
-            r.setContentDescription(name + (now ? ": включено" : ": выключено"));
+            r.setContentDescription(name + (now ? Str.s(R.string._on) : Str.s(R.string._off)));
             pick.pick(now ? 1 : 0);
         });
         to.addView(r, new LinearLayout.LayoutParams(-1, -2));
@@ -302,6 +302,75 @@ final class Ui {
         return out;
     }
 
+    private View sheet;
+
+    /** @return false when no list is open */
+    boolean closeSheet() {
+        if (sheet == null) return false;
+        sheet.performClick();
+        return true;
+    }
+
+    /** A list from the bottom: one of the lines is chosen. */
+    void sheet(String title, java.util.List<String> names, java.util.List<android.graphics.Bitmap> icons, int selected, final Pick pick) {
+        if (sheet != null) return;
+        final ViewGroup host = (ViewGroup) a.findViewById(android.R.id.content);
+        final android.widget.FrameLayout all = new android.widget.FrameLayout(a);
+        all.setBackgroundColor(0x66000000);
+        final LinearLayout card = column();
+        card.setBackground(shape(p.card, 28));
+        card.setPadding(px(8), px(18), px(8), px(10));
+        card.setClickable(true);
+        TextView head = text(title, 19, p.text, true);
+        head.setPadding(px(14), 0, px(14), px(8));
+        card.addView(head);
+        LinearLayout list = column();
+        android.widget.ScrollView s = new android.widget.ScrollView(a) {
+            @Override
+            protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(px(420), MeasureSpec.AT_MOST)); }
+        };
+        s.addView(list);
+        card.addView(s, new LinearLayout.LayoutParams(-1, -2));
+        final Spring move = new Spring(.36f, 1, 0, v -> {
+            card.setTranslationY((1 - v) * Math.max(px(500), card.getHeight() + px(40)));
+            all.getBackground().setAlpha(Math.max(0, Math.min(255, Math.round(0x66 * v))));
+        });
+        final boolean turbo = cfg().turbo;
+        final Runnable close = () -> {
+            sheet = null;
+            if (turbo) host.removeView(all);
+            else move.to(0, 0, () -> host.removeView(all));
+        };
+        for (int i = 0; i < names.size(); i++) {
+            final int n = i;
+            LinearLayout r = row();
+            r.setMinimumHeight(px(54));
+            r.setPadding(px(14), 0, px(14), 0);
+            if (icons != null) {
+                android.widget.ImageView v = new android.widget.ImageView(a);
+                v.setImageBitmap(icons.get(i));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(38), px(38));
+                lp.rightMargin = px(14);
+                r.addView(v, lp);
+            }
+            r.addView(text(names.get(i), 16.5f, i == selected ? p.onSecond : p.text, i == selected), new LinearLayout.LayoutParams(0, -2, 1));
+            r.setBackground(i == selected ? shape(p.second, 18) : null);
+            r.setOnClickListener(v -> {
+                close.run();
+                pick.pick(n);
+            });
+            list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        }
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        lp.setMargins(px(10), px(40), px(10), px(56));
+        all.addView(card, lp);
+        all.setOnClickListener(v -> close.run());
+        sheet = all;
+        host.addView(all, new ViewGroup.LayoutParams(-1, -1));
+        move.set(turbo ? 1 : 0);
+        if (!turbo) move.to(1, 0);
+    }
+
     /** A line that leads to another screen. */
     void link(LinearLayout to, String name, String about, final Runnable go) {
         LinearLayout r = row(), words = column();
@@ -322,7 +391,7 @@ final class Ui {
         IconView back = new IconView(a, Art.BACK, p.text);
         back.setBackground(shape(p.card, 24));
         back.setPadding(px(12), px(12), px(12), px(12));
-        back.setContentDescription("Назад");
+        back.setContentDescription(Str.s(R.string.back));
         back.setOnClickListener(v -> a.onBackPressed());
         r.addView(soft(back), new LinearLayout.LayoutParams(px(48), px(48)));
         TextView t = text(s, 26, onPage(), true);

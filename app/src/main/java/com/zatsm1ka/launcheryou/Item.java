@@ -3,6 +3,8 @@ package com.zatsm1ka.launcheryou;
 /** One thing on the home screen. Places and sizes are in half cells, so a widget can take one and a half rows. */
 final class Item {
     static final int DOCK = -1;
+    /** Name of a new folder, in the language of the phone. */
+    static String FOLDER = "Folder";
 
     boolean widget, folder;
     int page, x, y, w = 2, h = 2;
@@ -32,7 +34,7 @@ final class Item {
 
     void join(Item other) {
         folder = true;
-        if (label.isEmpty() || !key.contains(" ")) label = "Папка";
+        if (label.isEmpty() || !key.contains(" ")) label = FOLDER;
         for (String k : other.keys()) if (!(" " + key + " ").contains(" " + k + " ")) key += " " + k;
     }
 

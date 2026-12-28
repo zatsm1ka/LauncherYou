@@ -19,7 +19,7 @@ public final class HiddenActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         KeyguardManager k = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-        Intent ask = k.createConfirmDeviceCredentialIntent("Скрытые приложения", "Подтверди, что это ты");
+        Intent ask = k.createConfirmDeviceCredentialIntent(Str.s(R.string.hidden_apps), Str.s(R.string.confirm));
         // no lock on the phone: nothing to ask for
         if (ask == null) show();
         else if (b == null) startActivityForResult(ask, 1);
@@ -44,7 +44,7 @@ public final class HiddenActivity extends Activity {
         Ui ui = new Ui(this);
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(true, outer);
-        ui.head(body, "Скрытые приложения");
+        ui.head(body, Str.s(R.string.hidden_apps));
         int n = 0;
         for (App a : Store.get(this).apps) {
             if (!Fix.load(this, a.key).hidden) continue;
@@ -64,7 +64,7 @@ public final class HiddenActivity extends Activity {
                     Store.get(this).rescan();
                 }
             });
-            r.addView(ui.button("Вернуть", false, v -> {
+            r.addView(ui.button(Str.s(R.string.bring_back), false, v -> {
                 Fix f = Fix.load(this, a.key);
                 f.hidden = false;
                 f.save(this, a.key);
@@ -74,7 +74,7 @@ public final class HiddenActivity extends Activity {
             c.addView(r);
         }
         if (n == 0) {
-            TextView t = ui.text("Пока пусто.\n\nЧтобы скрыть приложение, задержи на нём палец и выбери «Настроить иконку».", 16, ui.onPage(), false);
+            TextView t = ui.text(Str.s(R.string.hidden_empty), 16, ui.onPage(), false);
             t.setGravity(Gravity.CENTER_HORIZONTAL);
             t.setPadding(ui.px(16), ui.px(40), ui.px(16), 0);
             body.addView(t);

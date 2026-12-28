@@ -26,7 +26,6 @@ import java.util.List;
 /** Ready looks and the user's own ones, each with a picture. */
 public final class PresetsActivity extends Activity {
     private static final int SAVE = 1, LOAD = 2;
-    private static final String BEFORE = "Было до этого";
 
     private Ui ui;
     private Preset out;
@@ -46,28 +45,28 @@ public final class PresetsActivity extends Activity {
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(true, outer);
         scroll = (ScrollView) outer[0].getChildAt(0);
-        ui.head(body, "Пресеты");
+        ui.head(body, Str.s(R.string.presets));
 
         LinearLayout c = ui.card(body);
-        ui.section(c, "Сохранить то, что сейчас");
-        ui.text(c, "Запомнятся все настройки, иконки, папки и виджеты.");
-        EditText name = ui.field("Название", "", 1);
+        ui.section(c, Str.s(R.string.save_now));
+        ui.text(c, Str.s(R.string.save_about));
+        EditText name = ui.field(Str.s(R.string.title), "", 1);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
         c.addView(name, Ui.gap(ui.px(12)));
-        c.addView(ui.button("Сохранить", true, v -> {
+        c.addView(ui.button(Str.s(R.string.save), true, v -> {
             String s = name.getText().toString().trim();
-            keep(s.isEmpty() ? "Мой пресет" : s);
+            keep(s.isEmpty() ? Str.s(R.string.my_preset) : s);
             again(0);
         }), Ui.gap(ui.px(12)));
 
         List<Preset> own = Preset.own(this);
         if (!own.isEmpty()) {
-            heading(body, "Свои");
+            heading(body, Str.s(R.string.own_ones));
             grid(body, own);
         }
-        heading(body, "Готовые");
+        heading(body, Str.s(R.string.ready_ones));
         grid(body, Preset.ready());
-        TextView load = ui.button("Загрузить из файла", false, v -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), LOAD));
+        TextView load = ui.button(Str.s(R.string.load_file), false, v -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), LOAD));
         body.addView(load, Ui.gap(ui.px(18)));
         setContentView(outer[0]);
         scroll.post(() -> scroll.scrollTo(0, y));
@@ -87,7 +86,7 @@ public final class PresetsActivity extends Activity {
         try {
             Preset.now(this, name).keep(this, HomeActivity.snapshot());
         } catch (IOException e) {
-            say("Не получилось сохранить");
+            say(Str.s(R.string.save_failed));
         }
     }
 
@@ -138,26 +137,26 @@ public final class PresetsActivity extends Activity {
         }
         ui.soft(c).setOnClickListener(v -> {
             // a way back: the last look is always kept
-            for (Preset x : Preset.own(this)) if (x.name.equals(BEFORE) && x.file != null && !x.file.equals(p.file)) x.delete();
-            if (!p.name.equals(BEFORE)) keep(BEFORE);
+            for (Preset x : Preset.own(this)) if (x.name.equals(Str.s(R.string.p_before)) && x.file != null && !x.file.equals(p.file)) x.delete();
+            if (!p.name.equals(Str.s(R.string.p_before))) keep(Str.s(R.string.p_before));
             p.apply(this);
             getSharedPreferences("state", MODE_PRIVATE).edit().putString("preset", p.name).apply();
             Store.get(this).rescan();
-            say("Готово. Прошлый вид лежит здесь же: «" + BEFORE + "»");
+            say(Str.s(R.string.applied_) + Str.s(R.string.p_before) + Str.s(R.string.quote));
             again(scroll.getScrollY());
         });
-        c.setContentDescription("Применить: " + p.name);
+        c.setContentDescription(Str.s(R.string.apply_) + p.name);
         if (p.file == null) return c;
         LinearLayout r = ui.row();
-        TextView save = ui.button("В файл", false, v -> {
+        TextView save = ui.button(Str.s(R.string.to_file), false, v -> {
             out = p;
             open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "LauncherYou-preset.txt"), SAVE);
         });
-        TextView del = ui.button("Удалить", false, null);
+        TextView del = ui.button(Str.s(R.string.delete), false, null);
         del.setOnClickListener(v -> {
             if (del.getTag() == null) {
                 del.setTag(true);
-                del.setText("Точно?");
+                del.setText(Str.s(R.string.sure));
                 return;
             }
             p.delete();
@@ -180,7 +179,7 @@ public final class PresetsActivity extends Activity {
         try {
             startActivityForResult(i, code);
         } catch (ActivityNotFoundException e) {
-            say("На телефоне нет приложения «Файлы»");
+            say(Str.s(R.string.no_files));
         }
     }
 
@@ -194,14 +193,14 @@ public final class PresetsActivity extends Activity {
                 try (OutputStream o = getContentResolver().openOutputStream(uri)) {
                     o.write(out.write().getBytes("UTF-8"));
                 }
-                say("Сохранено");
+                say(Str.s(R.string.saved));
             } else if (code == LOAD) {
                 Preset p;
                 try (InputStream in = getContentResolver().openInputStream(uri)) {
                     p = Preset.parse(Preset.text(in), null);
                 }
                 if (p == null) {
-                    say("Это не пресет LauncherYou");
+                    say(Str.s(R.string.not_preset));
                     return;
                 }
                 Bitmap none = null;
@@ -209,7 +208,7 @@ public final class PresetsActivity extends Activity {
                 show(0);
             }
         } catch (IOException | RuntimeException e) {
-            say("Не получилось");
+            say(Str.s(R.string.failed));
         }
     }
 }

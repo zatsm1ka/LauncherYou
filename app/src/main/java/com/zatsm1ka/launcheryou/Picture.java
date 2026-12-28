@@ -23,6 +23,16 @@ final class Picture {
         return out;
     }
 
+    /** An icon that can be drawn into a square of any size: a new one shows its middle only. */
+    static Drawable whole(Drawable d) {
+        if (!(d instanceof AdaptiveIconDrawable)) return d;
+        Bitmap b = blank(192);
+        Canvas c = new Canvas(b);
+        layer(c, ((AdaptiveIconDrawable) d).getBackground(), 192, 1, 0);
+        layer(c, ((AdaptiveIconDrawable) d).getForeground(), 192, 1, 0);
+        return new android.graphics.drawable.BitmapDrawable(null, b);
+    }
+
     private static Bitmap blank(int size) { return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888); }
 
     /** A layer of an adaptive icon is a half wider than the visible part. */

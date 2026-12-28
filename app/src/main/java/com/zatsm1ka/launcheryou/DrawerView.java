@@ -61,7 +61,7 @@ final class DrawerView extends FrameLayout {
         bar.setPadding(ui.px(18), 0, ui.px(8), 0);
         bar.addView(new Ui.IconView(a, Art.SEARCH, ui.p.primary), new LinearLayout.LayoutParams(ui.px(24), ui.px(24)));
         search = new EditText(a);
-        search.setHint("Найти приложение");
+        search.setHint(Str.s(R.string.find_app));
         search.setTextSize(17);
         search.setTextColor(ui.p.text);
         search.setHintTextColor(ui.p.text2);
@@ -111,7 +111,7 @@ final class DrawerView extends FrameLayout {
         if (cfg.letters) lg.rightMargin = ui.px(26);
         box.addView(grid, lg);
         if (cfg.letters) box.addView(letters, new LayoutParams(ui.px(110), -1, Gravity.RIGHT));
-        empty = ui.text("Ничего не нашлось", 17, ui.onPage(), false);
+        empty = ui.text(Str.s(R.string.nothing_found), 17, ui.onPage(), false);
         empty.setGravity(Gravity.CENTER_HORIZONTAL);
         empty.setPadding(0, ui.px(48), 0, 0);
         empty.setVisibility(GONE);
@@ -213,6 +213,11 @@ final class DrawerView extends FrameLayout {
             m.hideSoftInputFromWindow(getWindowToken(), 0);
             requestFocus();
         }
+    }
+
+    void dots() {
+        for (int i = 0; i < grid.getChildCount(); i++) grid.getChildAt(i).invalidate();
+        for (int i = 0; i < often.getChildCount(); i++) often.getChildAt(i).invalidate();
     }
 
     boolean atTop() { return grid.getChildCount() == 0 || grid.getFirstVisiblePosition() == 0 && grid.getChildAt(0).getTop() >= grid.getPaddingTop(); }
