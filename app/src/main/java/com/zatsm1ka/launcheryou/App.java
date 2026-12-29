@@ -14,6 +14,8 @@ final class App {
     final String pack;
     /** For the home screen and for the drawer; often the same picture. */
     volatile Bitmap icon, menu;
+    /** Its kind, see Groups; -1 when it is not clear. */
+    volatile int group = -1;
 
     /** @param own the name the app gives itself */
     App(String key, ComponentName name, UserHandle user, String own, Fix fix) {

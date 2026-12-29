@@ -15,7 +15,11 @@ final class Cfg {
     final int veil;
     /** Color of the launcher and the themed icons: -1 as the phone, 0..359 a hue, 360 grey. */
     final int hue;
-    final boolean labels, half, turbo, themed, themedMenu, letters, often, card, saver, dots, folderUp;
+    /** The look of all icons on the screen and in the menu: Fix.OWN, THEMED or ACCENT. */
+    final int look, lookMenu;
+    /** Folders on top of the menu; their apps only there. */
+    final boolean shelves, shelfOnly;
+    final boolean labels, half, turbo, letters, often, card, saver, dots, folderUp;
     /** What double tap, swipe down and swipe up over an icon do; see HomeActivity.act. */
     final int tap2, down, iconUp;
     /** Package of the icon pack, empty for none. */
@@ -48,8 +52,11 @@ final class Cfg {
         down = num(p, "down", yes(p, "shade", true) ? 2 : 0, 0, 7);
         iconUp = num(p, "iconUp", 0, 0, 1);
         pack = word(p, "pack");
-        themed = yes(p, "themed", false);
-        themedMenu = yes(p, "themedMenu", false);
+        // two switches before 0.10, still in the presets
+        look = num(p, "look", yes(p, "themed", false) ? Fix.THEMED : Fix.OWN, 0, 2);
+        lookMenu = num(p, "lookMenu", yes(p, "themedMenu", false) ? Fix.THEMED : Fix.OWN, 0, 2);
+        shelves = yes(p, "shelves", true);
+        shelfOnly = yes(p, "shelfOnly", false);
         letters = yes(p, "letters", false);
         often = yes(p, "often", true);
         card = yes(p, "card", true);

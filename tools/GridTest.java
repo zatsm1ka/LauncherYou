@@ -69,6 +69,15 @@ public class GridTest {
                 {-1, "com.google.android.youtube", Groups.MEDIA}, {-1, "com.spotify.music", Groups.MEDIA}, {-1, "com.google.android.apps.maps", Groups.WAYS}, {-1, "ua.novaposhta", Groups.SHOPS}, {-1, "org.telegyou.lite", Groups.TALK},
                 {-1, "com.android.settings", -1}, {-1, "com.example.player2x", -1}, {-1, "com.google.android.gm", Groups.WORK}, {-1, "com.antivirus", -1}, {-1, "ua.com.rozetka.shop", Groups.SHOPS}};
         for (Object[] x : sorts) if (Groups.of((Integer) x[0], (String) x[1]) != (Integer) x[2]) throw new AssertionError(x[1] + " " + Groups.of((Integer) x[0], (String) x[1]));
+        Shelf s = new Shelf(Groups.GAMES, "");
+        ok(s.has("0/a/A", Groups.GAMES) && !s.has("0/b/B", Groups.TALK), "a kind fills itself");
+        s.set("0/a/A", Groups.GAMES, false);
+        s.set("0/b/B", Groups.TALK, true);
+        s.name = "Mine\tx";
+        s = Shelf.read("junk\n9\tx\t\t\n" + Shelf.write(java.util.Arrays.asList(s))).get(0);
+        ok(!s.has("0/a/A", Groups.GAMES) && s.has("0/b/B", Groups.TALK) && s.has("0/c/C", Groups.GAMES) && s.name.equals("Mine x"), "changes by hand stay");
+        Shelf own = Shelf.read(Shelf.write(java.util.Arrays.asList(new Shelf(-1, "")))).get(0);
+        ok(!own.has("0/a/A", -1), "an empty folder is empty");
         System.out.println("grid and search: ok");
     }
 }

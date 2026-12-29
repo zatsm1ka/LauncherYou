@@ -40,7 +40,7 @@ public final class FixActivity extends Activity {
 
     private Bitmap picture(Fix f) {
         Cfg c = Cfg.load(this);
-        int kind = f.kind == Fix.SAME ? c.themed ? Fix.THEMED : Fix.OWN : f.kind;
+        int kind = f.kind == Fix.SAME ? c.look : f.kind;
         return Store.get(this).face(app.name, raw, ui.px(104), c, kind, f, Look.icons(this, c));
     }
 

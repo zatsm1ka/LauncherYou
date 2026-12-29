@@ -25,7 +25,7 @@ public final class GroupsActivity extends Activity {
         show();
     }
 
-    private static String name(int g) {
+    static String name(int g) {
         switch (g) {
             case Groups.GAMES: return Str.s(R.string.games);
             case Groups.TALK: return Str.s(R.string.talk);

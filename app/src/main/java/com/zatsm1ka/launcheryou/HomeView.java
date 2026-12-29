@@ -429,6 +429,7 @@ final class HomeView extends FrameLayout {
 
     /** The home button. */
     void home() {
+        ui.closeSheet();
         closeMenu();
         closeResize();
         if (folder != null) {
@@ -441,6 +442,7 @@ final class HomeView extends FrameLayout {
 
     /** The phone shows something else now: next time it starts from the page. */
     void rest() {
+        ui.closeSheet();
         closeMenu();
         closeResize();
         endLaunch();
@@ -765,6 +767,7 @@ final class HomeView extends FrameLayout {
 
     /** @return false when there is nothing to close */
     boolean back() {
+        if (ui.closeSheet()) return true;
         if (closeMenu()) return true;
         if (folder != null) {
             closeFolder();
@@ -775,7 +778,7 @@ final class HomeView extends FrameLayout {
             return true;
         }
         if (drawer.open > 0) {
-            openDrawer(false);
+            if (!drawer.closeShelf()) openDrawer(false);
             return true;
         }
         return false;
@@ -963,6 +966,19 @@ final class HomeView extends FrameLayout {
             it = Item.app(one.key, one.label);
             isNew = true;
             parent = folder.item;
+        } else if (drawer.open == 1 && drawer.shelf(downX, downY) != null) {
+            Shelf s = drawer.shelf(downX, downY);
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            MotionEvent stop = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, downX, downY, 0);
+            super.dispatchTouchEvent(stop);
+            stop.recycle();
+            new MenuView(ui).add(Art.TUNE, Str.s(R.string.shelf_edit), () -> a.shelf(store.shelves.indexOf(s), null)).add(Art.DELETE, Str.s(R.string.shelf_delete), () -> {
+                store.shelves.remove(s);
+                store.saveShelves();
+                drawer.closeShelf();
+                drawer.fill();
+            }).show(this, downX, downY, top, bottom);
+            return;
         } else if (drawer.open == 1) {
             Cell c = drawer.under(downX, downY);
             if (c == null || c.app == null) return;
@@ -1034,12 +1050,45 @@ final class HomeView extends FrameLayout {
             goTo(it.page);
         });
         else m.add(Art.REMOVE, Str.s(R.string.off_home), () -> remove(it));
+        if (isNew && parent == null && one != null && cfg.shelves) shelves(m, one);
         if (one != null) {
             m.add(Art.TUNE, Str.s(R.string.edit_icon), () -> a.fix(one));
             m.add(Art.INFO, Str.s(R.string.about_app), () -> a.info(one));
             m.add(Art.DELETE, Str.s(R.string.uninstall), () -> a.uninstall(one));
         }
         m.show(this, dragX, dragY, top, bottom);
+    }
+
+    /** Into a folder of the menu and out of it. */
+    private void shelves(MenuView m, App one) {
+        final Shelf now = drawer.shelf();
+        if (now != null) {
+            m.add(Art.REMOVE, Str.s(R.string.shelf_out), () -> {
+                now.set(one.key, one.group, false);
+                store.saveShelves();
+                drawer.fill();
+            });
+            return;
+        }
+        m.add(Art.FOLDER, Str.s(R.string.shelf_in), () -> {
+            final List<Shelf> free = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            for (Shelf s : store.shelves) {
+                if (s.has(one.key, one.group)) continue;
+                free.add(s);
+                names.add(ShelvesActivity.title(s));
+            }
+            names.add("+ " + Str.s(R.string.new_shelf));
+            ui.sheet(one.label, names, null, -1, n -> {
+                if (n == free.size()) {
+                    a.shelf(ShelvesActivity.NEW, one.key);
+                    return;
+                }
+                free.get(n).set(one.key, one.group, true);
+                store.saveShelves();
+                drawer.fill();
+            });
+        });
     }
 
     private void remove(Item it) {

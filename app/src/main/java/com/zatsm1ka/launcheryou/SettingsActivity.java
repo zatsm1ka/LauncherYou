@@ -172,6 +172,7 @@ public final class SettingsActivity extends Activity {
         space(card);
         ui.toggle(card, Str.s(R.string.often), null, c.often, n -> yes("often", n));
         ui.toggle(card, Str.s(R.string.letters), Str.s(R.string.letters2), c.letters, n -> yes("letters", n));
+        ui.link(card, Str.s(R.string.shelves), Str.s(R.string.shelves2), () -> open(new Intent(this, ShelvesActivity.class)));
         ui.link(card, Str.s(R.string.hidden_apps), Str.s(R.string.hidden2), () -> open(new Intent(this, HiddenActivity.class)));
 
         TextView t = ui.hint(body, Str.s(R.string.version_) + version() + ", by zatsm1ka");
@@ -280,7 +281,39 @@ public final class SettingsActivity extends Activity {
         picture = new Sample(true);
         body.addView(picture, height(190));
 
+        // one choice for all of them, the menu may differ
         LinearLayout card = ui.card(body);
+        final String[] looks = {Str.s(R.string.original), Str.s(R.string.theme), Str.s(R.string.accent)};
+        final LinearLayout low = ui.column();
+        ui.section(card, Str.s(R.string.all_icons));
+        ui.chips(card, looks, c.look, n -> {
+            prefs.edit().putInt("look", n).putInt("lookMenu", n).apply();
+            picture.changed(true);
+            low.removeAllViews();
+            ui.chips(low, looks, n, m -> num("lookMenu", m));
+        });
+        ui.hint(card, Str.s(R.string.all_icons2));
+        TextView only = ui.text(Str.s(R.string.menu_icons), 16.5f, ui.p.text, false);
+        only.setPadding(0, ui.px(16), 0, ui.px(8));
+        card.addView(only);
+        ui.chips(low, looks, c.lookMenu, m -> num("lookMenu", m));
+        card.addView(low);
+        final List<String> other = new ArrayList<>();
+        for (String key : Fix.prefs(this).getAll().keySet()) if (Fix.load(this, key).kind != Fix.SAME) other.add(key);
+        if (!other.isEmpty()) {
+            card.addView(ui.button(Str.s(R.string.same_all) + " (" + other.size() + ")", false, v -> {
+                for (String key : other) {
+                    Fix f = Fix.load(this, key);
+                    f.kind = Fix.SAME;
+                    f.save(this, key);
+                }
+                Store.get(this).rescan();
+                again();
+            }), Ui.gap(ui.px(16)));
+            ui.hint(card, Str.s(R.string.same_all2));
+        }
+
+        card = ui.card(body);
         bar(card, Str.s(R.string.icon_size), "icon", c.icon, 60, 130, "%");
         ui.toggle(card, Str.s(R.string.labels), null, c.labels, n -> yes("labels", n));
         bar(card, Str.s(R.string.label_size), "text", c.text, 10, 17, "");
@@ -291,9 +324,7 @@ public final class SettingsActivity extends Activity {
 
         card = ui.card(body);
         ui.link(card, Str.s(R.string.pack), pack(c), this::packs);
-        if (!c.pack.isEmpty() && c.themed) ui.hint(card, Str.s(R.string.pack_off));
-        ui.toggle(card, Str.s(R.string.themed), Str.s(R.string.themed2), c.themed, n -> yes("themed", n));
-        ui.toggle(card, Str.s(R.string.themed_menu), null, c.themedMenu, n -> yes("themedMenu", n));
+        if (!c.pack.isEmpty() && c.look != Fix.OWN) ui.hint(card, Str.s(R.string.pack_off));
         card = ui.card(body);
         ui.toggle(card, Str.s(R.string.dots), Str.s(R.string.dots2), c.dots, n -> {
             yes("dots", n);
@@ -406,11 +437,11 @@ public final class SettingsActivity extends Activity {
 
         private void four(Canvas canvas) {
             clipWall(canvas, new RectF(0, 0, getWidth(), getHeight()), ui.px(28));
-            String now = c.shape + " " + c.themed + " " + c.hue;
+            String now = c.shape + " " + c.look + " " + c.hue;
             if (!now.equals(made)) {
                 made = now;
                 ready.clear();
-                for (int i = 0; i < raw.size(); i++) ready.add(Store.get(SettingsActivity.this).face(apps.get(i).name, raw.get(i), ui.px(74), c, c.themed ? Fix.THEMED : Fix.OWN, new Fix(), Look.icons(SettingsActivity.this, c)));
+                for (int i = 0; i < raw.size(); i++) ready.add(Store.get(SettingsActivity.this).face(apps.get(i).name, raw.get(i), ui.px(74), c, c.look, new Fix(), Look.icons(SettingsActivity.this, c)));
             }
             float cell = getWidth() / 4f, s = Math.min(cell * .94f, ui.px(56) * c.icon / 100f) * bump.value, line = c.labels ? ui.px(c.text) * 1.35f + ui.px(6) : 0;
             for (int i = 0; i < ready.size(); i++) {

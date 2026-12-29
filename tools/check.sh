@@ -66,7 +66,7 @@ press "Folder .*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
 hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
 XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Edit icon"; sleep 3; press "Accent"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1; sw 50 80 50 25 500 2; shot settings2; sw 50 25 50 90 300 2
-press "Icons"; sleep 2; shot icons; press "Cookie"; sleep 1; press "Themed icons.*"; sleep 2; shot icons2; press "Back"; sleep 1
+press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; press "Cookie"; sleep 1; press "Back"; sleep 1
 press "Grid"; sleep 2; shot grid; press "Rows: more"; press "Menu"; sleep 2; shot grid2; press "Back"; sleep 1
 press "Presets"; sleep 3; shot presets1
 find "Apply: Material You"; press "Apply: Material You"; sleep 3; shot presets2
@@ -89,6 +89,14 @@ menuapp() {
   $A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; M=$(where "Files|Clock|Downloads"); echo "из меню: иконка на $M"; [ -z "$M" ] && return
   $A shell input tap $M; sleep 5; XY=$(where "Don.t allow|Deny"); [ -n "$XY" ] && { $A shell input tap $XY; sleep 3; }; echo "из меню открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 }
+# папки в меню: новая, с двумя приложениями, открыть и запустить из неё
+$A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; shot sh1; press "New folder|\\+ New folder"; sleep 3
+press "Folder name"; sleep 2; $A shell input text "Mine"; sleep 1; $A shell input keyevent 111; sleep 1; for n in "Files" "Clock" "Settings"; do press "$n: off"; sleep 1; done; shot sh2; $A shell input keyevent 4; sleep 4
+[ -z "$(where "Mine")" ] && { sw 50 70 50 25 250 3; }; shot sh3; press "Mine"; sleep 2; shot sh4; XY=$(where "Clock"); echo "в папке часы: $XY"
+XY=$(where "Clock"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; shot sh5; $A shell input keyevent 4; sleep 2; }
+XY=$(where "Mine"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; shot sh6; $A shell input keyevent 4; sleep 2; }
+$A shell input keyevent 4; sleep 2; echo "«назад» из папки, меню открыто: $(where "Find an app")"; XY=$(where "Camera"); $A shell input swipe $XY $XY 900; sleep 2; press "To a menu folder"; sleep 2; shot sh7; press "Mine"; sleep 2; shot sh8
+$A shell input keyevent 3; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; find "Menu folders"; press "Menu folders"; sleep 3; shot sh9; $A shell input keyevent 3; sleep 3
 menuapp; $A shell "input keyevent 3; screencap -p /sdcard/m1.png; screencap -p /sdcard/m2.png; screencap -p /sdcard/m3.png"; sleep 3; take m1; take m2; take m3; shot m4
 echo "из меню, после «домой»: иконка на $(where "Files|Clock|Downloads")"; $A shell input keyevent 3; sleep 3; shot m5; echo "после второго «домой», поиск: [$(where "Find an app")]"
 # жест «домой»: систему спрашивает, где иконка (Android 11+)

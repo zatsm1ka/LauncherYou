@@ -331,6 +331,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
 
     void fix(App app) { start(new Intent(this, FixActivity.class).putExtra("key", app.key), -1); }
 
+    /** The screen of a menu folder. @param key an app for a new one */
+    void shelf(int n, String key) { start(new Intent(this, ShelvesActivity.class).putExtra("n", n).putExtra("key", key), -1); }
+
     void copy(String s) {
         ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("LauncherYou", s));
         say(Str.s(R.string.copied_) + s);

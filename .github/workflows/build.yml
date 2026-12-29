@@ -28,7 +28,7 @@ jobs:
       - name: Check the grid and the search
         run: |
           J=app/src/main/java/com/zatsm1ka/launcheryou
-          javac -d /tmp/t $J/Item.java $J/Grid.java $J/Search.java $J/Calc.java $J/Spring.java $J/Groups.java tools/stub/android/view/Choreographer.java tools/GridTest.java && java -cp /tmp/t com.zatsm1ka.launcheryou.GridTest
+          javac -d /tmp/t $J/Item.java $J/Grid.java $J/Search.java $J/Calc.java $J/Spring.java $J/Groups.java $J/Shelf.java tools/stub/android/view/Choreographer.java tools/GridTest.java && java -cp /tmp/t com.zatsm1ka.launcheryou.GridTest
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.9'

@@ -36,6 +36,11 @@ final class DrawerView extends FrameLayout {
     private final LinearLayout column;
     private final LinearLayout often;
     private final TextView answer;
+    private final android.widget.HorizontalScrollView belt;
+    private final LinearLayout pills;
+    private String drawn = "";
+    /** The open folder, null for all apps. */
+    private Shelf shelf;
     private final Letters letters;
     private List<App> shown = Collections.emptyList();
     private int bottom;
@@ -83,6 +88,17 @@ final class DrawerView extends FrameLayout {
         LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(-1, -2);
         la.setMargins(ui.px(16), 0, ui.px(16), ui.px(8));
         column.addView(answer, la);
+
+        belt = new android.widget.HorizontalScrollView(a);
+        belt.setHorizontalScrollBarEnabled(false);
+        belt.setOverScrollMode(OVER_SCROLL_NEVER);
+        belt.setClipToPadding(false);
+        belt.setPadding(ui.px(16), 0, ui.px(10), 0);
+        pills = ui.row();
+        belt.addView(pills);
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(-1, -2);
+        lb.bottomMargin = ui.px(8);
+        column.addView(belt, lb);
 
         often = ui.row();
         often.setPadding(ui.px(8), ui.px(10), ui.px(8), ui.px(6));
@@ -149,19 +165,118 @@ final class DrawerView extends FrameLayout {
         answer.setVisibility(sum == null ? GONE : VISIBLE);
         answer.setText(sum == null ? "" : "= " + sum);
         answer.setTag(sum);
-        habits(q.isEmpty());
-        letters.setVisibility(q.isEmpty() ? VISIBLE : GONE);
-        if (q.isEmpty()) {
+        belt(q.isEmpty());
+        Shelf in = q.isEmpty() ? shelf : null;
+        habits(q.isEmpty() && in == null);
+        letters.setVisibility(q.isEmpty() && in == null ? VISIBLE : GONE);
+        if (in != null) {
+            shown = Store.get(a).on(in);
+        } else if (q.isEmpty()) {
             shown = all;
+            if (cfg.shelves && cfg.shelfOnly) {
+                shown = new ArrayList<>();
+                for (App x : all) if (!shelved(x)) shown.add(x);
+            }
         } else {
             List<App> out = new ArrayList<>();
             for (int rank = 0; rank < 6; rank++) for (App x : all) if (Search.best(x.search, q) == rank) out.add(x);
             shown = out;
         }
-        empty.setVisibility(shown.isEmpty() && !all.isEmpty() && sum == null ? VISIBLE : GONE);
+        empty.setText(Str.s(in == null ? R.string.nothing_found : R.string.shelf_empty));
+        empty.setVisibility(shown.isEmpty() && !all.isEmpty() && sum == null && (in != null || !q.isEmpty()) ? VISIBLE : GONE);
         letters.collect();
         adapter.notifyDataSetChanged();
         if (!q.isEmpty()) grid.setSelection(0);
+    }
+
+    private boolean shelved(App x) {
+        for (Shelf s : Store.get(a).shelves) if (s.has(x.key, x.group)) return true;
+        return false;
+    }
+
+    /** The folders. Made again only when something in them is different. */
+    private void belt(boolean on) {
+        belt.setVisibility(on && cfg.shelves ? VISIBLE : GONE);
+        if (!on || !cfg.shelves) return;
+        List<Shelf> all = Store.get(a).shelves;
+        List<List<App>> in = new ArrayList<>();
+        StringBuilder now = new StringBuilder().append(all.indexOf(shelf));
+        for (Shelf s : all) {
+            List<App> four = Store.get(a).on(s);
+            if (four.size() > 4) four = four.subList(0, 4);
+            in.add(four);
+            now.append('\n').append(ShelvesActivity.title(s));
+            for (App x : four) now.append(' ').append(System.identityHashCode(x.menu));
+        }
+        if (now.toString().equals(drawn)) return;
+        drawn = now.toString();
+        pills.removeAllViews();
+        if (!all.isEmpty()) pill(Str.s(R.string.shelf_all), null, shelf == null, null, () -> go(null));
+        for (int i = 0; i < all.size(); i++) {
+            Shelf s = all.get(i);
+            pill(ShelvesActivity.title(s), in.get(i), shelf == s, s, () -> go(shelf == s ? null : s));
+        }
+        pill(all.isEmpty() ? "+ " + Str.s(R.string.new_shelf) : "+", null, false, null, () -> a.shelf(ShelvesActivity.NEW, null)).setContentDescription(Str.s(R.string.new_shelf));
+    }
+
+    private TextView pill(String name, List<App> in, boolean on, Shelf s, Runnable run) {
+        TextView t = ui.chip(name, on, v -> run.run());
+        t.setSingleLine();
+        t.setMinWidth(ui.px(48));
+        t.setPadding(ui.px(16), 0, ui.px(16), 0);
+        t.setTag(s);
+        if (in != null && !in.isEmpty()) {
+            int w = ui.px(28);
+            float one = w * .47f;
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, w, android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            for (int i = 0; i < in.size(); i++) {
+                if (in.get(i).menu == null) continue;
+                float size = in.size() == 1 ? w : one, x = i % 2 * (w - one), y = i / 2 * (w - one) + (in.size() == 2 ? (w - one) / 2 : 0);
+                c.drawBitmap(in.get(i).menu, null, new android.graphics.RectF(x, y, x + size, y + size), p);
+            }
+            t.setCompoundDrawablesWithIntrinsicBounds(new android.graphics.drawable.BitmapDrawable(getResources(), b), null, null, null);
+            t.setCompoundDrawablePadding(ui.px(8));
+            t.setPadding(ui.px(12), 0, ui.px(16), 0);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, ui.px(48));
+        lp.rightMargin = ui.px(6);
+        pills.addView(t, lp);
+        return t;
+    }
+
+    private void go(Shelf to) {
+        if (to == shelf) return;
+        shelf = to;
+        fill();
+        grid.setSelection(0);
+        if (cfg.turbo) return;
+        new Spring(.24f, 1, 0, v -> {
+            grid.setAlpha(.2f + .8f * v);
+            grid.setTranslationY((1 - v) * ui.px(14));
+        }).to(1, 0);
+    }
+
+    Shelf shelf() { return search.length() > 0 ? null : shelf; }
+
+    /** @return false when no folder is open */
+    boolean closeShelf() {
+        if (shelf() == null) return false;
+        go(null);
+        return true;
+    }
+
+    /** The folder under this point of the window. */
+    Shelf shelf(float x, float y) {
+        if (belt.getVisibility() != VISIBLE) return null;
+        int[] at = new int[2];
+        for (int i = 0; i < pills.getChildCount(); i++) {
+            View v = pills.getChildAt(i);
+            v.getLocationInWindow(at);
+            if (x >= at[0] && x < at[0] + v.getWidth() && y >= at[1] && y < at[1] + v.getHeight()) return (Shelf) v.getTag();
+        }
+        return null;
     }
 
     /** The row of apps that are opened most. */
@@ -198,6 +313,11 @@ final class DrawerView extends FrameLayout {
             if (now == VISIBLE) requestFocus();
         }
         if (open == 0) {
+            if (shelf != null) {
+                shelf = null;
+                fill();
+            }
+            belt.scrollTo(0, 0);
             if (search.length() > 0) search.setText("");
             grid.setSelection(0);
             habits(true);

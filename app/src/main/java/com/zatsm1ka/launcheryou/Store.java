@@ -62,6 +62,8 @@ final class Store {
     Map<String, App> byKey = Collections.emptyMap();
     final List<Item> items = new ArrayList<>();
     boolean complete;
+    /** Folders of the menu. */
+    final List<Shelf> shelves = new ArrayList<>();
     /** Grows when the layout was changed not by the screen itself. */
     int changes;
 
@@ -84,6 +86,7 @@ final class Store {
         } catch (java.io.IOException e) {
             // the first start: the layout is made when the apps are known
         }
+        shelves.addAll(Shelf.read(c.getSharedPreferences("state", Context.MODE_PRIVATE).getString("shelves", "")));
         work.post(this::cached);
         work.post(scan);
         launcher.registerCallback(new LauncherApps.Callback() {
@@ -251,6 +254,25 @@ final class Store {
         save();
     }
 
+    /** The menu starts with folders for games and chats, if there is something to put in. Only once: a deleted one does not come back. */
+    private void sort() {
+        if (apps.isEmpty() || c.getSharedPreferences("state", Context.MODE_PRIVATE).contains("shelves")) return;
+        for (int kind : new int[]{Groups.GAMES, Groups.TALK}) {
+            Shelf s = new Shelf(kind, "");
+            if (on(s).size() > 1) shelves.add(s);
+        }
+        saveShelves();
+    }
+
+    void saveShelves() { c.getSharedPreferences("state", Context.MODE_PRIVATE).edit().putString("shelves", Shelf.write(shelves)).apply(); }
+
+    /** Apps of a menu folder, by name. */
+    List<App> on(Shelf s) {
+        List<App> out = new ArrayList<>();
+        for (App a : apps) if (!a.hidden && s.has(a.key, a.group)) out.add(a);
+        return out;
+    }
+
     private static Intent category(String s) { return new Intent(Intent.ACTION_MAIN).addCategory(s); }
 
     /** The default app for an intent, once on the screen. */
@@ -291,6 +313,7 @@ final class Store {
                 File other = new File(pictures(), file(f[0], true));
                 app.menu = other.exists() ? BitmapFactory.decodeFile(other.getPath()) : app.icon;
                 if (app.menu == null) app.icon = null;
+                if (f.length > 3 && f[3].matches("[0-9]")) app.group = Integer.parseInt(f[3]);
                 map.put(app.key, app);
                 if (app.icon != null) stamps.put(app.key, Long.parseLong(f[1]));
             }
@@ -305,8 +328,8 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "9-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.themed ? "t" : "") + (cfg.themedMenu ? "m" : "") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
-                + (cfg.themed || cfg.themedMenu || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
+        String now = "9-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
+                + (cfg.look + cfg.lookMenu > 0 || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;
         stamps.clear();
@@ -353,7 +376,7 @@ final class Store {
                         fresh = true;
                         app = new App(key, info.getComponentName(), user, String.valueOf(info.getLabel()), fix);
                         Drawable d = load(info);
-                        int home = fix.kind == Fix.SAME ? cfg.themed ? Fix.THEMED : Fix.OWN : fix.kind, menu = fix.kind == Fix.SAME ? cfg.themedMenu ? Fix.THEMED : Fix.OWN : fix.kind;
+                        int home = fix.kind == Fix.SAME ? cfg.look : fix.kind, menu = fix.kind == Fix.SAME ? cfg.lookMenu : fix.kind;
                         app.icon = badge(face(app.name, d, size, cfg, home, fix, pal), user);
                         app.menu = home == menu ? app.icon : badge(face(app.name, d, size, cfg, menu, fix, pal), user);
                         keep(key, app.icon, false);
@@ -361,8 +384,9 @@ final class Store {
                         else new File(pictures(), file(key, true)).delete();
                         stamps.put(key, stamp);
                     }
+                    app.group = Groups.of(info.getApplicationInfo().category, info.getComponentName().getPackageName());
                     map.put(key, app);
-                    text.append(key).append('\t').append(stamp).append('\t').append(app.own.replaceAll("[\\t\\r\\n]", " ")).append('\n');
+                    text.append(key).append('\t').append(stamp).append('\t').append(app.own.replaceAll("[\\t\\r\\n]", " ")).append('\t').append(app.group).append('\n');
                 } catch (RuntimeException e) {
                     // one broken app must not leave the phone without a home screen
                     Log.e("LauncherYou", "app " + info.getComponentName(), e);
@@ -475,6 +499,7 @@ final class Store {
             // pictures go to the graphics memory now, not in the first frame of the drawer
             for (App a : list) if (a.menu != null) a.menu.prepareToDraw();
             if (all) seed();
+            if (all) sort();
             if (listener != null) listener.onApps(all);
         });
     }
