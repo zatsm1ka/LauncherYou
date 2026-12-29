@@ -233,7 +233,8 @@ final class DrawerView extends FrameLayout {
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             for (int i = 0; i < in.size(); i++) {
                 if (in.get(i).menu == null) continue;
-                float size = in.size() == 1 ? w : one, x = i % 2 * (w - one), y = i / 2 * (w - one) + (in.size() == 2 ? (w - one) / 2 : 0);
+                // two stand across, larger than four
+                float size = in.size() == 1 ? w : in.size() == 2 ? w * .62f : one, x = i % 2 * (w - size), y = (in.size() == 2 ? i : i / 2) * (w - size);
                 c.drawBitmap(in.get(i).menu, null, new android.graphics.RectF(x, y, x + size, y + size), p);
             }
             t.setCompoundDrawablesWithIntrinsicBounds(new android.graphics.drawable.BitmapDrawable(getResources(), b), null, null, null);

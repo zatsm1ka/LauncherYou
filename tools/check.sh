@@ -66,7 +66,7 @@ press "Folder .*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
 hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
 XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Edit icon"; sleep 3; press "Accent"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1; sw 50 80 50 25 500 2; shot settings2; sw 50 25 50 90 300 2
-press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; press "Cookie"; sleep 1; press "Back"; sleep 1
+press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; press "Cookie"; sleep 1; $A shell input keyevent 4; sleep 2
 press "Grid"; sleep 2; shot grid; press "Rows: more"; press "Menu"; sleep 2; shot grid2; press "Back"; sleep 1
 press "Presets"; sleep 3; shot presets1
 find "Apply: Material You"; press "Apply: Material You"; sleep 3; shot presets2
@@ -91,7 +91,7 @@ menuapp() {
 }
 # папки в меню: новая, с двумя приложениями, открыть и запустить из неё
 $A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; shot sh1; press "New folder|\\+ New folder"; sleep 3
-press "Folder name"; sleep 2; $A shell input text "Mine"; sleep 1; $A shell input keyevent 111; sleep 1; for n in "Files" "Clock" "Settings"; do press "$n: off"; sleep 1; done; shot sh2; $A shell input keyevent 4; sleep 4
+press "Folder name"; sleep 2; $A shell input text "Mine"; sleep 1; $A shell input keyevent 111; sleep 1; for n in "Files" "Clock" "Settings"; do press "$n: off"; sleep 1; done; shot sh2; for n in 1 2 3; do [ -n "$(where "Apps in the folder")" ] && { $A shell input keyevent 4; sleep 3; }; done
 [ -z "$(where "Mine")" ] && { sw 50 70 50 25 250 3; }; shot sh3; press "Mine"; sleep 2; shot sh4; XY=$(where "Clock"); echo "в папке часы: $XY"
 XY=$(where "Clock"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; shot sh5; $A shell input keyevent 4; sleep 2; }
 XY=$(where "Mine"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; shot sh6; $A shell input keyevent 4; sleep 2; }
