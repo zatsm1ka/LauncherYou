@@ -41,6 +41,10 @@ final class Picture {
             if (d instanceof AdaptiveIconDrawable) {
                 AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
                 layer(new Canvas(one), a.getForeground(), n, 1, 0);
+                // long shadows of new icons end at the edge of the plate: without it they look like a pale square
+                int[] px = pixels(one);
+                for (int i = 0; i < px.length; i++) px[i] = px[i] & 0xFFFFFF | Math.max(0, ((px[i] >>> 24) - 90) * 255 / 165) << 24;
+                one.setPixels(px, 0, n, 0, 0, n, n);
                 tint(one, a.getBackground(), n);
             } else {
                 d.setBounds(0, 0, n, n);
