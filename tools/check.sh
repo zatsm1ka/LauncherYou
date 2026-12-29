@@ -36,6 +36,7 @@ for t in re.findall(r'<node [^>]*>', open('u.xml', encoding='utf-8', errors='rep
 PY
 }
 press() { XY=$(where "$1"); echo "нажимаю: $1 → $XY"; [ -n "$XY" ] && $A shell input tap $XY; }
+top() { sw 50 30 50 85 200 1; sw 50 30 50 85 200 1; }
 # пролистать вниз, пока надпись не появится
 find() { for n in 1 2 3 4 5 6 7 8; do [ -n "$(where "$1")" ] && return; sw 95 75 95 45 500 1; done; }
 S=$($A shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); W=${S%x*}; H=${S#*x}
@@ -68,7 +69,7 @@ press "Folder .*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
 hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
 XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Edit icon"; sleep 3; press "Accent"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1; sw 50 80 50 25 500 2; shot settings2; sw 50 25 50 90 300 2
-press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; for n in "Clover" "Diamond" "No plate"; do press "$n"; sleep 2; shot "s${n:0:2}"; done; $A shell input keyevent 3; sleep 6; shot bare; sw 50 70 50 25 250 3; shot bare2; $A shell input keyevent 3; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Cookie"; sleep 1; $A shell input keyevent 4; sleep 2
+press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; for n in "Clover" "Diamond" "No plate"; do press "$n"; sleep 2; $A shell input keyevent 3; sleep 6; shot "s${n:0:2}"; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; done; $A shell input keyevent 3; sleep 6; shot bare; sw 50 70 50 25 250 3; shot bare2; $A shell input keyevent 3; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Cookie"; sleep 1; $A shell input keyevent 4; sleep 2
 press "Grid"; sleep 2; shot grid; press "Rows: more"; press "Menu"; sleep 2; shot grid2; press "Back"; sleep 1
 press "Presets"; sleep 3; shot presets1
 find "Apply: Material You"; press "Apply: Material You"; sleep 3; shot presets2
@@ -122,7 +123,7 @@ XY=$(where "Settings"); $A shell input swipe $XY $XY 900; sleep 3; shot actions;
 BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); PL=$(ls -d $ANDROID_HOME/platforms/android-3[0-9] | sort -V | tail -1)
 $BT/aapt2 compile --dir tools/pack/res -o pack.zip && $BT/aapt2 link -I $PL/android.jar --manifest tools/pack/AndroidManifest.xml -o pack.apk pack.zip
 keytool -genkeypair -keystore pack.jks -storepass 123456 -alias a -keyalg RSA -dname CN=a -validity 30 2>/dev/null; $BT/apksigner sign --ks pack.jks --ks-pass pass:123456 pack.apk && $A install -r pack.apk | tail -1
-$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Icons"; sleep 2; find "Icon pack"; press "Icon pack"; sleep 2; shot packs; press "Test pack"; sleep 4; shot packon
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; press "Icons"; sleep 2; press "Theme"; sleep 1; find "Icon pack"; press "Icon pack"; sleep 2; shot packs; press "Test pack"; sleep 4; top; shot packon
 find "Notification dots"; press "Notification dots.*"; sleep 2; shot dots1; $A shell cmd notification allow_listener $P/$P.Dots; sleep 2; $A shell input keyevent 4; sleep 1
 press "Gestures"; sleep 2; press "Double tap"; sleep 2; shot gest1; press "Search"; sleep 2; shot gest2; $A shell input keyevent 4; sleep 1
 press "Smart folders"; sleep 3; shot smart; press "Make a folder"; sleep 3
@@ -136,7 +137,7 @@ XY=$(where "Gallery|Photos"); $A shell input swipe $XY $XY 900; sleep 2; shot tu
 if [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then for L in uk ru; do
   $A shell cmd locale set-app-locales $P --user 0 --locales $L; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 4; shot lang$L; sw 50 80 50 25 500 2; shot lang2$L
 done; $A shell cmd locale set-app-locales $P --user 0 --locales en; sleep 2; $A shell input keyevent 3; sleep 4; fi
-$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; for n in 1 2 3; do [ -z "$(where "LauncherYou")" ] && { $A shell input keyevent 4; sleep 2; }; done; find "About"; press "About"; sleep 3; shot about; press "First steps"; sleep 3; shot again; $A shell input keyevent 4; sleep 3
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; [ -z "$(where "LauncherYou")" ] && { $A shell input keyevent 4; sleep 2; }; find "About"; press "About"; sleep 3; shot about; press "First steps"; sleep 3; shot again; $A shell input keyevent 4; sleep 3
 # сколько лаунчер работает, когда ничего не происходит: секунды процессора и кадры за 30 секунд
 load() {
   PID=$($A shell pidof $P | tr -d '\r'); HZ=100

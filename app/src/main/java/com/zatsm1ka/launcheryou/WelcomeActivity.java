@@ -71,7 +71,8 @@ public final class WelcomeActivity extends Activity {
         main = main(this);
         if (page == 0) {
             ImageView i = new ImageView(this);
-            i.setImageResource(R.mipmap.icon);
+            // the same shape on every phone
+            i.setImageBitmap(Picture.draw(getDrawable(R.mipmap.icon), ui.px(104), Art.SQUIRCLE, Fix.OWN, new Fix(), ui.p));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.px(104), ui.px(104));
             lp.gravity = Gravity.CENTER_HORIZONTAL;
             lp.topMargin = ui.px(48);

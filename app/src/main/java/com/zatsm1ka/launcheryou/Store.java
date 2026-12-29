@@ -336,7 +336,7 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "10-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
+        String now = "11-" + (cfg.shape == Art.NONE && Look.lightWall(c) ? "w" : "") + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
                 + (cfg.look + cfg.lookMenu > 0 || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;
@@ -385,6 +385,10 @@ final class Store {
                         app = new App(key, info.getComponentName(), user, String.valueOf(info.getLabel()), fix);
                         Drawable d = load(info);
                         int home = fix.kind == Fix.SAME ? cfg.look : fix.kind, menu = fix.kind == Fix.SAME ? cfg.lookMenu : fix.kind;
+                        if (cfg.shape == Art.NONE) {
+                            home = readable(home, false, pal);
+                            menu = readable(menu, true, pal);
+                        }
                         app.icon = badge(face(app.name, d, size, cfg, home, fix, pal), user);
                         app.menu = home == menu ? app.icon : badge(face(app.name, d, size, cfg, menu, fix, pal), user);
                         keep(key, app.icon, false);
@@ -445,6 +449,12 @@ final class Store {
     }
 
     private String dressed = "";
+
+    /** Without a plate a sign in the theme colors stands on the wallpaper or on the menu: it is light on dark and dark on light. */
+    private int readable(int kind, boolean menu, Pal pal) {
+        if (kind == Fix.OWN || menu) return kind == Fix.OWN ? kind : Fix.THEMED;
+        return Tone.lch(pal.primary)[0] > 55 == !Look.lightWall(c) ? Fix.THEMED : Fix.ACCENT;
+    }
 
     /** One icon as the settings want it. */
     Bitmap face(ComponentName name, Drawable d, int size, Cfg cfg, int kind, Fix fix, Pal pal) {
