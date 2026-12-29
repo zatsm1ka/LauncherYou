@@ -55,6 +55,11 @@ public final class Dots extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification n) {
+        // players and downloads report every second and never have a dot
+        if (!n.isClearable()) {
+            if (ALL.remove(n.getKey()) != null) tell();
+            return;
+        }
         add(n);
         tell();
     }

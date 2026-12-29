@@ -218,7 +218,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         // only a press on the home button while the screen is already here
         // an app on its way: it turns back into its icon, the page stays
         if (home.launching()) {
-            if (home.drawer.open > 0) home.openDrawer(false);
+            if (home.drawer.open > 0 && !home.stays()) home.openDrawer(false);
             if (hasWindowFocus()) home.comeBack(null);
         } else if (hasWindowFocus() || home.drawer.open > 0) home.home();
     }
@@ -253,7 +253,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
             RectF in = from instanceof Cell ? ((Cell) from).icon() : new RectF(0, 0, from.getWidth(), from.getHeight());
             r.set(at[0] + (int) in.left, at[1] + (int) in.top, at[0] + (int) in.right, at[1] + (int) in.bottom);
         }
-        if (!turbo) home.launch(app, home.drawer.open > .5f);
+        if (!turbo) home.launch(app, home.drawer.open > .5f, from);
         // while the last app is still leaving the system would show the next one without any movement
         long wait = Math.max(0, shownAt + (swiped ? 650 : turbo ? 0 : 260) - now);
         forget();

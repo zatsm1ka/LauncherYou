@@ -90,40 +90,67 @@ final class Store {
             @Override
             public void onPackageRemoved(String name, UserHandle user) {
                 forget(name, user);
-                heard();
+                heard(user, name);
             }
 
             @Override
-            public void onPackageAdded(String name, UserHandle user) { heard(); }
+            public void onPackageAdded(String name, UserHandle user) { heard(user, name); }
 
             @Override
-            public void onPackageChanged(String name, UserHandle user) { heard(); }
+            public void onPackageChanged(String name, UserHandle user) { heard(user, name); }
 
             @Override
-            public void onPackagesAvailable(String[] names, UserHandle user, boolean replacing) { heard(); }
+            public void onPackagesAvailable(String[] names, UserHandle user, boolean replacing) { heard(user, names); }
 
             @Override
-            public void onPackagesUnavailable(String[] names, UserHandle user, boolean replacing) { heard(); }
+            public void onPackagesUnavailable(String[] names, UserHandle user, boolean replacing) { heard(user, names); }
         }, ui);
     }
 
     long serial(UserHandle u) { return users.getSerialNumberForUser(u); }
 
     /** The home screen is visible. Without it news about apps only wait: Android sends them all day long. */
-    private boolean awake, news;
+    private boolean awake;
+    private final java.util.Set<android.util.Pair<String, UserHandle>> news = new java.util.HashSet<>();
 
     void awake(boolean on) {
         awake = on;
-        if (on && news) rescan();
+        if (on) look();
     }
 
-    private void heard() {
-        if (awake) rescan();
-        else news = true;
+    private void heard(UserHandle user, String... names) {
+        for (String n : names) news.add(new android.util.Pair<>(n, user));
+        if (awake) look();
+    }
+
+    /** Most news are about services without an icon: they are not worth a check of all apps. */
+    private void look() {
+        if (news.isEmpty()) return;
+        final List<android.util.Pair<String, UserHandle>> now = new ArrayList<>(news);
+        news.clear();
+        work.post(() -> {
+            String pack = Cfg.load(c).pack;
+            for (android.util.Pair<String, UserHandle> n : now) {
+                if (!n.first.equals(pack) && !ours(n.first, n.second)) continue;
+                ui.post(this::rescan);
+                return;
+            }
+        });
+    }
+
+    /** Has or had an icon here. On the worker thread. */
+    private boolean ours(String name, UserHandle user) {
+        String start = users.getSerialNumberForUser(user) + "/" + name + "/";
+        for (String key : known.keySet()) if (key.startsWith(start)) return true;
+        try {
+            return !launcher.getActivityList(name, user).isEmpty();
+        } catch (RuntimeException e) {
+            // a profile that is closed or gone
+            return true;
+        }
     }
 
     void rescan() {
-        news = false;
         work.removeCallbacks(scan);
         work.postDelayed(scan, 400);
     }

@@ -222,6 +222,20 @@ final class DrawerView extends FrameLayout {
 
     boolean atTop() { return grid.getChildCount() == 0 || grid.getFirstVisiblePosition() == 0 && grid.getChildAt(0).getTop() >= grid.getPaddingTop(); }
 
+    /** The icon of this app that can be seen now. @param first the one to prefer: an app may stand here twice */
+    Cell cell(String key, Cell first) {
+        if (shows(first, key)) return first;
+        for (ViewGroup g : new ViewGroup[]{often, grid}) {
+            if (g.getVisibility() != VISIBLE) continue;
+            for (int i = 0; i < g.getChildCount(); i++) if (shows((Cell) g.getChildAt(i), key)) return (Cell) g.getChildAt(i);
+        }
+        return null;
+    }
+
+    private boolean shows(Cell c, String key) {
+        return c != null && c.app != null && c.app.key.equals(key) && c.getVisibility() == VISIBLE && (c.getParent() == grid || c.getParent() == often && often.getVisibility() == VISIBLE);
+    }
+
     /** The app under this point of the window. */
     Cell under(float x, float y) {
         int[] at = new int[2];

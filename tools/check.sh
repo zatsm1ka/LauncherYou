@@ -84,13 +84,22 @@ $A shell "sleep 1; input tap $XY"; sleep 5; echo "после частых наж
 $A shell input keyevent 3; sleep 3; shot after
 XY=$(where "Folder .*"); $A shell "input tap $XY; screencap -p /sdcard/f1.png"; sleep 1; take f1; $A shell input keyevent 4; sleep 1
 $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Presets"; sleep 2; sw 50 75 50 40 500 2; shot presets3
+# приложение только из меню: закрывается обратно в свою иконку в меню, следующее «домой» закрывает меню
+menuapp() {
+  sw 50 70 50 25 250 3; M=$(where "Files|Clock|Downloads"); echo "из меню: иконка на $M"; [ -z "$M" ] && return
+  $A shell input tap $M; sleep 5; echo "из меню открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
+}
+menuapp; $A shell "input keyevent 3; screencap -p /sdcard/m1.png; screencap -p /sdcard/m2.png; screencap -p /sdcard/m3.png"; sleep 3; take m1; take m2; take m3; shot m4
+echo "из меню, после «домой»: иконка на $(where "Files|Clock|Downloads")"; $A shell input keyevent 3; sleep 3; shot m5; echo "после второго «домой», поиск: [$(where "Find an app")]"
 # жест «домой»: систему спрашивает, где иконка (Android 11+)
 if [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
   $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 8; $A shell input keyevent 3; sleep 4
   echo "жесты: $($A shell settings get secure navigation_mode)"; XY=$(where "Camera"); echo "камера на $XY"
   $A shell input tap $XY; sleep 5
   $A shell "input swipe $((W / 2)) $((H - 5)) $((W / 2)) $((H * 55 / 100)) 250 & screencap -p /sdcard/g1.png; screencap -p /sdcard/g2.png; screencap -p /sdcard/g3.png; screencap -p /sdcard/g4.png; screencap -p /sdcard/g5.png; wait"; sleep 3
-  for n in 1 2 3 4 5; do take g$n; done; shot g6; $A logcat -d | grep "gesture" | grep LauncherYou | cut -c1-200 | tail -5
+  for n in 1 2 3 4 5; do take g$n; done; shot g6; $A shell input keyevent 3; sleep 2; menuapp
+  $A shell "input swipe $((W / 2)) $((H - 5)) $((W / 2)) $((H * 55 / 100)) 250 & screencap -p /sdcard/n1.png; screencap -p /sdcard/n2.png; screencap -p /sdcard/n3.png; screencap -p /sdcard/n4.png; wait"; sleep 3
+  for n in 1 2 3 4; do take n$n; done; shot n5; $A shell input keyevent 3; sleep 3; $A logcat -d | grep "gesture" | grep LauncherYou | cut -c1-200 | tail -5
 fi
 # новое: быстрые действия, жесты, точки, пак иконок, умные папки, энергосбережение, языки
 XY=$(where "Settings"); $A shell input swipe $XY $XY 900; sleep 3; shot actions; $A shell input keyevent 4; sleep 2

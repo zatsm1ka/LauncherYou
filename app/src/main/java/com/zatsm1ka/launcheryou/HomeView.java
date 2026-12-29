@@ -447,7 +447,9 @@ final class HomeView extends FrameLayout {
         if (folder != null) folder.gone();
         sheet.stop();
         if (shuffle.running()) shuffle.set(0);
-        if (drawer.open > 0) open(0);
+        // opened from the menu: the menu waits under the app, the window comes back into the same icon
+        if (stays()) open(1);
+        else if (drawer.open > 0) open(0);
         // no pictures of the screen are kept in memory while an app is open
         back = false;
         zoom.stop();
@@ -462,16 +464,29 @@ final class HomeView extends FrameLayout {
     private String above;
     private Bitmap aboveIcon;
     private View hidden;
+    /** The icon in the menu it was opened with, when it has none on this page. */
+    private Cell tapped;
 
-    void launch(App app, boolean menu) {
+    /** The menu stays open under the app and is there again on the way back. */
+    boolean stays() { return above != null && tapped != null; }
+
+    void launch(App app, boolean menu, View from) {
         endLaunch();
         above = app.key;
         aboveIcon = menu ? app.menu : app.icon;
         back = false;
-        zoom.tune(.35f, 1);
-        zoom.to(.97f, 0);
+        // under the open menu nobody sees it
+        if (drawer.open < 1) {
+            zoom.tune(.35f, 1);
+            zoom.to(.97f, 0);
+        }
         // where it will go when it is closed
         Cell to = home(app.key);
+        tapped = to == null && menu && from instanceof Cell ? drawer.cell(app.key, (Cell) from) : null;
+        if (tapped != null) {
+            to = tapped;
+            drawer.keyboard(false);
+        }
         if (to == null) a.aim(.5f, .94f);
         else {
             RectF r = place(to);
@@ -485,6 +500,7 @@ final class HomeView extends FrameLayout {
     /** Nothing lies above. */
     void calm() {
         above = null;
+        tapped = null;
         back = false;
         endLaunch();
         zoom.stop();
@@ -500,15 +516,31 @@ final class HomeView extends FrameLayout {
     /** The home screen is visible again. Called before its first frame. @param by the system itself brings the window and asks where to */
     void comeBack(Gesture by) {
         String key = above;
+        boolean menu = stays();
+        Cell in = menu ? drawer.cell(key, tapped) : null;
         turn++;
         if (cfg.turbo || pages.isEmpty() || getWidth() == 0) {
             calm();
             return;
         }
         above = null;
+        tapped = null;
         endLaunch();
+        // another app is being closed, or the icon is gone: the usual way to the page
+        if (menu && (in == null || by != null && !key.startsWith(start(by)))) {
+            sheet.stop();
+            open(0);
+            menu = false;
+            in = null;
+        }
+        if (menu && drawer.open < 1) {
+            // caught on its way
+            sheet.stop();
+            open(1);
+        }
         if (by != null) {
-            meet(by, key);
+            meet(by, key, in);
+            if (menu) return;
             swing();
             // the system lights the screen up itself
             back = false;
@@ -518,18 +550,22 @@ final class HomeView extends FrameLayout {
         if (key != null) {
             launch = new Launch(aboveIcon);
             addView(launch, new LayoutParams(-1, -1));
-            launch.close(home(key));
+            launch.close(in != null ? in : home(key));
         }
-        swing();
+        if (!menu) swing();
     }
 
     /** The icon of this cell in this view, without any movement. */
     private RectF place(Cell c) {
-        View p = (View) c.getParent();
         RectF r = new RectF(c.icon());
-        r.offset(c.getLeft() + p.getLeft(), c.getTop() + (p == dock ? dock.getTop() : pager.getTop()));
+        for (View v = c; v != this; v = (View) v.getParent()) r.offset(v.getLeft(), v.getTop());
         return r;
     }
+
+    /** Cells of the menu have no item behind them. */
+    private static boolean folder(Cell c) { return c.getTag() instanceof Item && ((Item) c.getTag()).folder; }
+
+    private String start(Gesture g) { return store.serial(g.user) + "/" + g.app + "/"; }
 
     /** The icon of this app on the screen now, alone or in a folder. */
     private Cell home(String key) {
@@ -550,12 +586,13 @@ final class HomeView extends FrameLayout {
     private android.view.SurfaceView guest;
     private final Runnable leave = this::leave;
 
-    private void meet(Gesture g, String key) {
+    /** @param in the icon in the open menu, if it goes there */
+    private void meet(Gesture g, String key, Cell in) {
         Cell to = null;
         App app = null;
-        String start = store.serial(g.user) + "/" + g.app + "/";
+        String start = start(g);
         if (key != null && key.startsWith(start)) {
-            to = home(key);
+            to = in != null ? in : home(key);
             app = store.byKey.get(key);
         }
         if (app == null) for (App x : store.apps) {
@@ -564,7 +601,7 @@ final class HomeView extends FrameLayout {
             if (to == null && (to = home(x.key)) != null) app = x;
         }
         final RectF r;
-        boolean own = to != null && !((Item) to.getTag()).folder;
+        boolean own = to != null && !folder(to);
         if (to != null) r = place(to);
         else {
             // not on this page: down, where the menu comes from
@@ -580,8 +617,8 @@ final class HomeView extends FrameLayout {
             to.setAlpha(0);
         }
         g.answer(there, null, this);
-        android.util.Log.i("LauncherYou", "gesture: " + g.app + " to " + Math.round(there.centerX()) + ", " + Math.round(there.centerY()) + (to == null ? ", no icon here" : ""));
-        final Bitmap icon = app == null ? aboveIcon : app.icon;
+        android.util.Log.i("LauncherYou", "gesture: " + g.app + " to " + Math.round(there.centerX()) + ", " + Math.round(there.centerY()) + (to == null ? ", no icon here" : in != null ? ", in the menu" : ""));
+        final Bitmap icon = app == null ? aboveIcon : in != null ? app.menu : app.icon;
         final android.view.SurfaceView v = new android.view.SurfaceView(a);
         v.setZOrderOnTop(true);
         v.getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
@@ -662,7 +699,7 @@ final class HomeView extends FrameLayout {
             if (cell != null) {
                 from.set(place(cell));
                 // a folder stays: the app melts into it
-                lost = ((Item) cell.getTag()).folder;
+                lost = folder(cell);
                 if (!lost) {
                     hidden = cell;
                     cell.setAlpha(0);
