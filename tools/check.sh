@@ -86,8 +86,8 @@ XY=$(where "Folder .*"); $A shell "input tap $XY; screencap -p /sdcard/f1.png"; 
 $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; press "Presets"; sleep 2; sw 50 75 50 40 500 2; shot presets3
 # приложение только из меню: закрывается обратно в свою иконку в меню, следующее «домой» закрывает меню
 menuapp() {
-  sw 50 70 50 25 250 3; M=$(where "Files|Clock|Downloads"); echo "из меню: иконка на $M"; [ -z "$M" ] && return
-  $A shell input tap $M; sleep 5; echo "из меню открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
+  $A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; M=$(where "Files|Clock|Downloads"); echo "из меню: иконка на $M"; [ -z "$M" ] && return
+  $A shell input tap $M; sleep 5; XY=$(where "Don.t allow|Deny"); [ -n "$XY" ] && { $A shell input tap $XY; sleep 3; }; echo "из меню открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 }
 menuapp; $A shell "input keyevent 3; screencap -p /sdcard/m1.png; screencap -p /sdcard/m2.png; screencap -p /sdcard/m3.png"; sleep 3; take m1; take m2; take m3; shot m4
 echo "из меню, после «домой»: иконка на $(where "Files|Clock|Downloads")"; $A shell input keyevent 3; sleep 3; shot m5; echo "после второго «домой», поиск: [$(where "Find an app")]"
