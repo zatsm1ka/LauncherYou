@@ -183,6 +183,28 @@ public final class ShelvesActivity extends Activity {
         }
 
         if (fresh) return;
+        int at = store.shelves.indexOf(s);
+        if (store.shelves.size() > 1) {
+            LinearLayout r = ui.row();
+            for (int by = -1; by < 2; by += 2) {
+                final int way = by;
+                boolean can = at + by >= 0 && at + by < store.shelves.size();
+                TextView t = ui.button((by < 0 ? "\u2190 " : "") + Str.s(by < 0 ? R.string.shelf_left : R.string.shelf_right) + (by > 0 ? " \u2192" : ""), false, v -> {
+                    if (!store.shift(s, way)) return;
+                    int n = getIntent().getIntExtra("n", LIST);
+                    if (n != LIST) getIntent().putExtra("n", store.shelves.indexOf(s));
+                    saved();
+                    keep();
+                    v.post(this::show);
+                });
+                t.setEnabled(can);
+                t.setAlpha(can ? 1 : .4f);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                if (by > 0) lp.leftMargin = ui.px(10);
+                r.addView(t, lp);
+            }
+            body.addView(r, Ui.gap(ui.px(16)));
+        }
         body.addView(ui.button(Str.s(R.string.shelf_delete), false, v -> {
             store.shelves.remove(s);
             saved();

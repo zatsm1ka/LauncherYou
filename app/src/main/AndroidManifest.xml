@@ -71,6 +71,7 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
             <meta-data android:name="android.service.notification.default_filter_types" android:value="conversations|alerting|silent"/>
         </service>
+        <activity android:name=".WelcomeActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="com.zatsm1ka.launcheryou.welcome" android:excludeFromRecents="true" android:screenOrientation="portrait"/>
         <activity android:name=".GroupsActivity" android:exported="false"/>
         <activity android:name=".ShelvesActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize"/>
         <activity android:name=".WidgetsActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true"/>

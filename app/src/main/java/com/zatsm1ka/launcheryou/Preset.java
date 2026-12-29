@@ -26,6 +26,8 @@ final class Preset {
     final String name, about, settings;
     /** null for a ready one: it keeps the layout of the user. */
     final String layout;
+    /** Folders of the menu and changes of single icons; null in files before 1.0. */
+    String shelves, fixes;
     final File file;
 
     private Preset(String name, String about, String settings, String layout, File file) {
@@ -76,15 +78,25 @@ final class Preset {
     /** @return null for a file of something else */
     static Preset parse(String s, File f) {
         String[] p = s.replace("\r", "").split("\n---\n", -1);
-        if (p.length != 3 || !p[0].startsWith(HEAD + "\n")) return null;
+        if (p.length != 3 && p.length != 5 || !p[0].startsWith(HEAD + "\n")) return null;
         String name = p[0].substring(HEAD.length() + 1).replace("\n", " ").trim();
-        return new Preset(name.length() > 40 ? name.substring(0, 40) : name, Str.s(R.string.p_own), p[1], p[2], f);
+        Preset out = new Preset(name.length() > 40 ? name.substring(0, 40) : name, Str.s(R.string.p_own), p[1], p[2], f);
+        if (p.length == 5) {
+            out.shelves = p[3];
+            out.fixes = p[4];
+        }
+        return out;
     }
 
-    String write() { return HEAD + "\n" + name + "\n---\n" + settings + "\n---\n" + (layout == null ? "" : layout); }
+    String write() { return HEAD + "\n" + name + "\n---\n" + settings + "\n---\n" + (layout == null ? "" : layout) + (shelves == null ? "" : "\n---\n" + shelves + "\n---\n" + fixes); }
 
     static Preset now(Context c, String name) {
-        return new Preset(name.replace("\n", " ").trim(), "", Cfg.write(c), Store.write(Store.get(c).items), null);
+        Preset p = new Preset(name.replace("\n", " ").trim(), "", Cfg.write(c), Store.write(Store.get(c).items), null);
+        p.shelves = Shelf.write(Store.get(c).shelves);
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, ?> e : Fix.prefs(c).getAll().entrySet()) b.append(e.getKey()).append('=').append(String.valueOf(e.getValue()).replaceAll("[\\r\\n]", " ")).append('\n');
+        p.fixes = b.toString();
+        return p;
     }
 
     void keep(Context c, Bitmap picture) throws IOException {
@@ -110,8 +122,28 @@ final class Preset {
     void apply(Context c) {
         StringBuilder all = new StringBuilder(settings).append('\n');
         // a ready look changes the look only: how the phone moves and reacts stays
-        if (layout == null) for (String l : Cfg.write(c).split("\n")) if (l.matches("(turbo|motion|half|shade|lock|hue|saver|dots|tap2|down|iconUp|folderUp|tap2App|downApp|shelves|shelfOnly)=.*")) all.append(l).append('\n');
+        if (layout == null) for (String l : Cfg.write(c).split("\n")) if (l.matches("(turbo|motion|half|shade|lock|hue|saver|dots|tap2|down|iconUp|folderUp|tap2App|downApp|shelves|shelfOnly|fixed)=.*")) all.append(l).append('\n');
         Cfg.read(c, all.toString());
+        if (shelves != null) {
+            Store s = Store.get(c);
+            s.shelves.clear();
+            s.shelves.addAll(Shelf.read(shelves));
+            s.saveShelves();
+            // what is hidden now stays hidden, whatever the file says
+            List<String> hidden = new ArrayList<>();
+            for (String key : Fix.prefs(c).getAll().keySet()) if (Fix.load(c, key).hidden) hidden.add(key);
+            android.content.SharedPreferences.Editor e = Fix.prefs(c).edit().clear();
+            for (String l : fixes.split("\n")) {
+                int n = l.indexOf('=');
+                if (n > 0 && l.length() < 500) e.putString(l.substring(0, n), l.substring(n + 1));
+            }
+            e.apply();
+            for (String key : hidden) {
+                Fix f = Fix.load(c, key);
+                f.hidden = true;
+                f.save(c, key);
+            }
+        }
         if (layout != null) Store.get(c).replace(Store.get(c).items.isEmpty() && layout.isEmpty() ? new ArrayList<>() : Store.read(layout));
     }
 

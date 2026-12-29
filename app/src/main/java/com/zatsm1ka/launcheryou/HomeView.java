@@ -466,7 +466,7 @@ final class HomeView extends FrameLayout {
     private String above;
     private Bitmap aboveIcon;
     private View hidden;
-    /** The icon in the menu it was opened with, when it has none on this page. */
+    /** The icon in the menu it was opened with, null when it was opened from the screen. */
     private Cell tapped;
 
     /** The menu stays open under the app and is there again on the way back. */
@@ -482,13 +482,10 @@ final class HomeView extends FrameLayout {
             zoom.tune(.35f, 1);
             zoom.to(.97f, 0);
         }
-        // where it will go when it is closed
-        Cell to = home(app.key);
-        tapped = to == null && menu && from instanceof Cell ? drawer.cell(app.key, (Cell) from) : null;
-        if (tapped != null) {
-            to = tapped;
-            drawer.keyboard(false);
-        }
+        // it will go back to where it was opened: into the menu or to the page
+        tapped = menu && from instanceof Cell ? drawer.cell(app.key, (Cell) from) : null;
+        Cell to = tapped != null ? tapped : home(app.key);
+        if (tapped != null) drawer.keyboard(false);
         if (to == null) a.aim(.5f, .94f);
         else {
             RectF r = place(to);
@@ -972,7 +969,11 @@ final class HomeView extends FrameLayout {
             MotionEvent stop = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, downX, downY, 0);
             super.dispatchTouchEvent(stop);
             stop.recycle();
-            new MenuView(ui).add(Art.TUNE, Str.s(R.string.shelf_edit), () -> a.shelf(store.shelves.indexOf(s), null)).add(Art.DELETE, Str.s(R.string.shelf_delete), () -> {
+            MenuView m = new MenuView(ui);
+            int at = store.shelves.indexOf(s);
+            if (at > 0) m.add(Art.BACK, Str.s(R.string.shelf_left), () -> shift(s, -1));
+            if (at < store.shelves.size() - 1) m.add(Art.GO, Str.s(R.string.shelf_right), () -> shift(s, 1));
+            m.add(Art.TUNE, Str.s(R.string.shelf_edit), () -> a.shelf(store.shelves.indexOf(s), null)).add(Art.DELETE, Str.s(R.string.shelf_delete), () -> {
                 store.shelves.remove(s);
                 store.saveShelves();
                 drawer.closeShelf();
@@ -1001,7 +1002,7 @@ final class HomeView extends FrameLayout {
         super.dispatchTouchEvent(stop);
         stop.recycle();
         if (it == null) {
-            new MenuView(ui).add(Art.WIDGETS, Str.s(R.string.widgets), a::pickWidget).add(Art.WALL, Str.s(R.string.wallpaper), a::wallpaper).add(Art.TUNE, Str.s(R.string.settings), a::settings)
+            new MenuView(ui).add(Art.WIDGETS, Str.s(R.string.widgets), a::pickWidget).add(Art.WALL, Str.s(R.string.wallpaper), a::wallpaper).add(Art.LOCK, Str.s(cfg.fixed ? R.string.unfix : R.string.fix_screen), () -> a.fixed(!cfg.fixed)).add(Art.TUNE, Str.s(R.string.settings), a::settings)
                     .show(this, downX, downY, top, bottom);
             return;
         }
@@ -1057,6 +1058,13 @@ final class HomeView extends FrameLayout {
             m.add(Art.DELETE, Str.s(R.string.uninstall), () -> a.uninstall(one));
         }
         m.show(this, dragX, dragY, top, bottom);
+    }
+
+    /** A folder of the menu changes places with its neighbour. */
+    private void shift(Shelf s, int by) {
+        store.shift(s, by);
+        store.saveShelves();
+        drawer.fill();
     }
 
     /** Into a folder of the menu and out of it. */
@@ -1153,7 +1161,7 @@ final class HomeView extends FrameLayout {
             case MotionEvent.ACTION_MOVE:
                 dragX = e.getX();
                 dragY = e.getY();
-                if (!moved && Math.hypot(dragX - downX, dragY - downY) > slop) lift();
+                if (!moved && !held() && Math.hypot(dragX - downX, dragY - downY) > slop) lift();
                 if (moved) aim();
                 break;
             case MotionEvent.ACTION_UP:
@@ -1164,8 +1172,10 @@ final class HomeView extends FrameLayout {
                     App one = app;
                     boolean isNew = fresh;
                     Item parent = origin;
+                    boolean tried = held() && Math.hypot(e.getX() - downX, e.getY() - downY) > 2 * slop;
                     cancelDrag();
-                    itemMenu(it, one, isNew, parent);
+                    if (tried) a.fixedHint();
+                    else itemMenu(it, one, isNew, parent);
                 }
                 break;
             case MotionEvent.ACTION_CANCEL:
@@ -1173,6 +1183,9 @@ final class HomeView extends FrameLayout {
                 break;
         }
     }
+
+    /** The screen is locked: only something new from the menu may be put on it. */
+    private boolean held() { return cfg.fixed && !(fresh && origin == null); }
 
     private void lift() {
         moved = true;

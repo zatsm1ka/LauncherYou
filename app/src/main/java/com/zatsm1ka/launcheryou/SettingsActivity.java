@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -28,7 +27,7 @@ import java.util.List;
 
 /** Settings of the launcher: the main list, icons and grid with a live picture of the result. */
 public final class SettingsActivity extends Activity {
-    private static final int MAIN = 0, ICONS = 1, GRID = 2, GESTURES = 3;
+    private static final int MAIN = 0, ICONS = 1, GRID = 2, GESTURES = 3, ABOUT = 4;
 
     private SharedPreferences prefs;
     private Ui ui;
@@ -45,6 +44,7 @@ public final class SettingsActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = Cfg.prefs(this);
+        if (b == null && WelcomeActivity.waits(this)) startActivity(new Intent(this, WelcomeActivity.class));
         host = new FrameLayout(this);
         setContentView(host);
         if (b != null) page = b.getInt("page");
@@ -105,6 +105,7 @@ public final class SettingsActivity extends Activity {
         if (page == ICONS) icons(body, c);
         else if (page == GRID) grid(body, c);
         else if (page == GESTURES) gestures(body, c);
+        else if (page == ABOUT) about(body);
         else main(body, c);
         final View before = screen, now = outer[0];
         screen = now;
@@ -141,6 +142,13 @@ public final class SettingsActivity extends Activity {
             card.addView(ui.button(Str.s(R.string.choose), true, v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))), Ui.gap(ui.px(14)));
         }
 
+        if (getSharedPreferences("state", MODE_PRIVATE).getInt("seen", 0) < Start.version(this)) {
+            card = ui.card(body);
+            ui.section(card, Str.s(R.string.updated_) + version());
+            ui.text(card, Str.s(R.string.updated2));
+            card.addView(ui.button(Str.s(R.string.whats_new), true, v -> go(ABOUT)), Ui.gap(ui.px(14)));
+        }
+
         card = ui.card(body);
         card.setPadding(ui.px(20), ui.px(8), ui.px(16), ui.px(8));
         ui.link(card, Str.s(R.string.presets), Str.s(R.string.presets2), () -> open(new Intent(this, PresetsActivity.class)));
@@ -175,10 +183,38 @@ public final class SettingsActivity extends Activity {
         ui.link(card, Str.s(R.string.shelves), Str.s(R.string.shelves2), () -> open(new Intent(this, ShelvesActivity.class)));
         ui.link(card, Str.s(R.string.hidden_apps), Str.s(R.string.hidden2), () -> open(new Intent(this, HiddenActivity.class)));
 
+        card = ui.card(body);
+        ui.link(card, Str.s(R.string.about), Str.s(R.string.about2), () -> go(ABOUT));
+
         TextView t = ui.hint(body, Str.s(R.string.version_) + version() + ", by zatsm1ka");
         t.setTextColor(ui.onPage());
         t.setGravity(Gravity.CENTER_HORIZONTAL);
     }
+
+    private void about(LinearLayout body) {
+        getSharedPreferences("state", MODE_PRIVATE).edit().putInt("seen", Start.version(this)).apply();
+        ui.head(body, Str.s(R.string.about));
+        LinearLayout card = ui.card(body);
+        ui.section(card, "LauncherYou " + version());
+        ui.text(card, Str.s(R.string.about_text));
+        card = ui.card(body);
+        ui.section(card, Str.s(R.string.whats_new));
+        ui.text(card, Str.s(R.string.news_10));
+        card = ui.card(body);
+        ui.link(card, Str.s(R.string.report), Str.s(R.string.report2), () -> {
+            String s = "LauncherYou " + version() + "\n" + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n" + Str.s(R.string.report_text);
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("LauncherYou", s));
+            Toast.makeText(this, Str.s(R.string.report_copied), Toast.LENGTH_LONG).show();
+            web("https://t.me/zatsm1kachannel");
+        });
+        ui.link(card, Str.s(R.string.channel), "t.me/zatsm1kachannel", () -> web("https://t.me/zatsm1kachannel"));
+        ui.link(card, "GitHub", "github.com/zatsm1ka", () -> web("https://github.com/zatsm1ka"));
+        ui.link(card, Str.s(R.string.hello_again), Str.s(R.string.hello_again2), () -> open(new Intent(this, WelcomeActivity.class)));
+        card = ui.card(body);
+        ui.hint(card, Str.s(R.string.thanks));
+    }
+
+    private void web(String s) { open(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(s))); }
 
     /** The one card in the main color, as in the plan. */
     private void turbo(LinearLayout body, Cfg c) {
@@ -266,7 +302,17 @@ public final class SettingsActivity extends Activity {
             ids.add(e.getValue());
         }
         ui.sheet(Str.s(R.string.pack), names, null, Math.max(0, ids.indexOf(Cfg.load(this).pack)), n -> {
-            prefs.edit().putString("pack", ids.get(n)).apply();
+            Cfg was = Cfg.load(this);
+            SharedPreferences.Editor e = prefs.edit().putString("pack", ids.get(n));
+            if (n > 0 && was.look + was.lookMenu > 0) {
+                // a pack is seen only with the original icons: they are switched on, the last look is kept for later
+                e.putInt("look0", was.look).putInt("lookMenu0", was.lookMenu).putInt("look", Fix.OWN).putInt("lookMenu", Fix.OWN);
+                Toast.makeText(this, Str.s(R.string.pack_own), Toast.LENGTH_LONG).show();
+            } else if (n == 0 && was.look + was.lookMenu == 0 && prefs.contains("look0")) {
+                e.putInt("look", prefs.getInt("look0", 0)).putInt("lookMenu", prefs.getInt("lookMenu0", 0));
+            }
+            if (n == 0) e.remove("look0").remove("lookMenu0");
+            e.apply();
             again();
         });
     }
@@ -320,7 +366,7 @@ public final class SettingsActivity extends Activity {
 
         card = ui.card(body);
         ui.section(card, Str.s(R.string.shape));
-        ui.chips(card, new String[]{Str.s(R.string.circle), Str.s(R.string.square), Str.s(R.string.cookie)}, c.shape, n -> num("shape", n));
+        shapes(card, c.shape);
 
         card = ui.card(body);
         ui.link(card, Str.s(R.string.pack), pack(c), this::packs);
@@ -339,6 +385,68 @@ public final class SettingsActivity extends Activity {
 
         card = ui.card(body);
         ui.hint(card, Str.s(R.string.strange));
+    }
+
+    /** All shapes with their names, four in a row. */
+    private void shapes(LinearLayout card, int now) {
+        int[] names = {R.string.circle, R.string.square, R.string.cookie, R.string.squircle, R.string.drop, R.string.clover, R.string.flower, R.string.hexagon, R.string.diamond, R.string.arch, R.string.leaf, R.string.bare};
+        final ShapeView[] all = new ShapeView[names.length];
+        LinearLayout row = null;
+        for (int i = 0; i < names.length; i++) {
+            final int n = i;
+            if (i % 4 == 0) card.addView(row = ui.row(), new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout one = ui.column();
+            one.setGravity(Gravity.CENTER_HORIZONTAL);
+            one.setPadding(0, ui.px(6), 0, ui.px(6));
+            all[i] = new ShapeView(i, i == now);
+            one.addView(all[i], new LinearLayout.LayoutParams(ui.px(54), ui.px(54)));
+            TextView t = ui.text(Str.s(names[i]), 12.5f, ui.p.text2, false);
+            t.setGravity(Gravity.CENTER_HORIZONTAL);
+            t.setSingleLine();
+            t.setPadding(0, ui.px(4), 0, 0);
+            one.addView(t);
+            one.setContentDescription(Str.s(names[i]));
+            one.setOnClickListener(v -> {
+                for (int k = 0; k < all.length; k++) all[k].on(k == n);
+                num("shape", n);
+            });
+            row.addView(one, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+    }
+
+    private final class ShapeView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int shape;
+        private boolean on;
+
+        ShapeView(int shape, boolean on) {
+            super(SettingsActivity.this);
+            this.shape = shape;
+            this.on = on;
+        }
+
+        void on(boolean now) {
+            if (on == now) return;
+            on = now;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float s = getWidth() - ui.px(8), g = s * (shape == Art.NONE ? .62f : .44f);
+            c.translate(ui.px(4), ui.px(4));
+            if (shape != Art.NONE) {
+                paint.setColor(on ? ui.p.primary : ui.p.card2);
+                c.drawPath(Art.plate(shape, s), paint);
+            } else if (on) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(ui.px(2.5f));
+                paint.setColor(ui.p.primary);
+                c.drawPath(Art.plate(Art.SQUIRCLE, s), paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
+            Art.icon(c, paint, Art.HOME, (s - g) / 2, (s - g) / 2, g, on && shape != Art.NONE ? ui.p.onPrimary : ui.p.primary);
+        }
     }
 
     private void grid(LinearLayout body, Cfg c) {
@@ -364,6 +472,7 @@ public final class SettingsActivity extends Activity {
         if (menu) return;
         card = ui.card(body);
         ui.toggle(card, Str.s(R.string.dock_card), null, c.card, n -> yes("card", n));
+        ui.toggle(card, Str.s(R.string.fix_screen), Str.s(R.string.fix_screen2), c.fixed, n -> yes("fixed", n));
         ui.toggle(card, Str.s(R.string.half), Str.s(R.string.half2), c.half, n -> yes("half", n));
     }
 
@@ -670,10 +779,7 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    private boolean ours() {
-        ResolveInfo r = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
-        return r != null && r.activityInfo != null && r.activityInfo.packageName.equals(getPackageName());
-    }
+    private boolean ours() { return WelcomeActivity.main(this); }
 
     private boolean tried(Intent i) {
         try {

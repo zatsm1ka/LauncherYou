@@ -14,13 +14,90 @@ final class Picture {
     private Picture() {}
 
     static Bitmap draw(Drawable d, int size, int shape, int kind, Fix fix, Pal p) {
-        Bitmap full = kind == Fix.OWN ? own(d, size, fix, p) : colored(d, size, fix, kind == Fix.ACCENT ? p.primary : p.card, kind == Fix.ACCENT ? p.onPrimary : p.primary);
+        int plate = kind == Fix.ACCENT ? p.primary : p.card, glyph = kind == Fix.ACCENT ? p.onPrimary : p.primary;
+        if (shape == Art.NONE) {
+            Bitmap b = bare(d, size, kind, fix, p, plate, glyph);
+            if (b != null) return b;
+        }
+        // the corners of a diamond leave less room
+        float room = shape == Art.DIAMOND ? .8f : 1;
+        Bitmap full = kind == Fix.OWN ? own(d, size, fix, p, room) : colored(d, size, fix, plate, glyph, room, false);
         Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         paint.setShader(new BitmapShader(full, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
         new Canvas(out).drawPath(Art.plate(shape, size), paint);
         full.recycle();
         return out;
+    }
+
+    /** The drawing alone, without a plate, with a soft edge that keeps it readable on any wallpaper. @return null when there is nothing but a plate */
+    private static Bitmap bare(Drawable d, int size, int kind, Fix fix, Pal p, int plate, int glyph) {
+        int n = size * 2;
+        Bitmap one;
+        if (kind != Fix.OWN) {
+            one = colored(d, n, new Fix(), plate, glyph, 1, true);
+        } else {
+            one = blank(n);
+            if (d instanceof AdaptiveIconDrawable) {
+                AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
+                layer(new Canvas(one), a.getForeground(), n, 1, 0);
+                tint(one, a.getBackground(), n);
+            } else {
+                d.setBounds(0, 0, n, n);
+                d.draw(new Canvas(one));
+            }
+        }
+        int[] box = box(pixels(one), n);
+        // a picture over the whole square is a plate itself
+        if (box == null || d instanceof AdaptiveIconDrawable && box[4] > .93f * n * n) {
+            one.recycle();
+            return null;
+        }
+        Bitmap out = blank(size);
+        Canvas c = new Canvas(out);
+        float k = size * .88f / Math.max(box[2] - box[0] + 1, box[3] - box[1] + 1) * fix.scale / 100f;
+        c.translate(size / 2f, size / 2f - fix.up * size / 100f);
+        c.scale(k, k);
+        c.translate(-(box[0] + box[2] + 1) / 2f, -(box[1] + box[3] + 1) / 2f);
+        Paint soft = new Paint(Paint.ANTI_ALIAS_FLAG);
+        soft.setMaskFilter(new android.graphics.BlurMaskFilter(Math.max(1, size * .035f / k), android.graphics.BlurMaskFilter.Blur.NORMAL));
+        int[] at = new int[2];
+        Bitmap edge = one.extractAlpha(soft, at);
+        Paint color = new Paint(Paint.FILTER_BITMAP_FLAG);
+        color.setColor(kind == Fix.OWN ? 0x55000000 : plate);
+        for (int i = 0; i < (kind == Fix.OWN ? 1 : 3); i++) c.drawBitmap(edge, at[0], at[1], color);
+        c.drawBitmap(one, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+        edge.recycle();
+        one.recycle();
+        return out;
+    }
+
+    /** A white sign gets the color of the plate it stood on. */
+    private static void tint(Bitmap one, Drawable back, int n) {
+        if (back == null) return;
+        int[] px = pixels(one);
+        int all = 0, white = 0;
+        for (int v : px) if (v >>> 24 > 200) {
+            all++;
+            if (light(v) > 215) white++;
+        }
+        if (all == 0 || white < .9f * all) return;
+        Bitmap b = blank(n);
+        layer(new Canvas(b), back, n, 1, 0);
+        int[] under = pixels(b);
+        b.recycle();
+        long r = 0, g = 0, l = 0, count = 0;
+        for (int i = 0; i < under.length; i += 7) if (under[i] >>> 24 > 200) {
+            r += under[i] >> 16 & 255;
+            g += under[i] >> 8 & 255;
+            l += under[i] & 255;
+            count++;
+        }
+        if (count == 0) return;
+        int color = 0xFF000000 | (int) (r / count) << 16 | (int) (g / count) << 8 | (int) (l / count);
+        if (light(color) > 200) return;
+        for (int i = 0; i < px.length; i++) px[i] = px[i] & 0xFF000000 | color & 0xFFFFFF;
+        one.setPixels(px, 0, n, 0, 0, n, n);
     }
 
     /** An icon that can be drawn into a square of any size: a new one shows its middle only. */
@@ -43,14 +120,14 @@ final class Picture {
         d.draw(c);
     }
 
-    private static Bitmap own(Drawable d, int size, Fix fix, Pal p) {
+    private static Bitmap own(Drawable d, int size, Fix fix, Pal p, float room) {
         Bitmap b = blank(size);
         Canvas c = new Canvas(b);
         if (d instanceof AdaptiveIconDrawable) {
             AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
             c.drawColor(p.card2);
             layer(c, a.getBackground(), size, 1, 0);
-            layer(c, a.getForeground(), size, fix.scale / 100f, fix.up);
+            layer(c, a.getForeground(), size, room * fix.scale / 100f, fix.up);
             return b;
         }
         // an old icon: transparent margins are cut off, a filled one covers the whole plate, a free drawing lies on it
@@ -63,7 +140,7 @@ final class Picture {
         int w = box[2] - box[0] + 1, h = box[3] - box[1] + 1;
         boolean filled = box[4] > .72 * w * h && Math.max(w, h) < 1.25 * Math.min(w, h);
         c.drawColor(filled ? Mono.edge(px, size, box[0], box[1], box[2], box[3]) : p.card2);
-        float k = size * (filled ? 1.02f : .64f) / Math.max(w, h) * fix.scale / 100f;
+        float k = size * (filled ? 1.02f : .64f * room) / Math.max(w, h) * fix.scale / 100f;
         c.translate(size / 2f, size / 2f - fix.up * size / 100f);
         c.scale(k, k);
         c.translate(-(box[0] + box[2] + 1) / 2f, -(box[1] + box[3] + 1) / 2f);
@@ -72,16 +149,16 @@ final class Picture {
         return b;
     }
 
-    private static Bitmap colored(Drawable d, int size, Fix fix, int plate, int glyph) {
+    private static Bitmap colored(Drawable d, int size, Fix fix, int plate, int glyph, float room, boolean bare) {
         Bitmap b = blank(size);
         Canvas c = new Canvas(b);
-        c.drawColor(plate);
+        if (!bare) c.drawColor(plate);
         Drawable mono = null;
         if (d instanceof AdaptiveIconDrawable && Build.VERSION.SDK_INT >= 33) mono = ((AdaptiveIconDrawable) d).getMonochrome();
         if (mono != null) {
             mono = mono.mutate();
             mono.setTint(glyph);
-            layer(c, mono, size, fix.scale / 100f, fix.up);
+            layer(c, mono, size, room * fix.scale / 100f, fix.up);
             return b;
         }
         // drawn twice as large: the edges of the sign come out soft
@@ -122,7 +199,7 @@ final class Picture {
         int[] box = box(px, n);
         if (box == null) return b;
         // all signs get the same size on the plate
-        float k = size * .54f / Math.max(box[2] - box[0] + 1, box[3] - box[1] + 1) * fix.scale / 100f;
+        float k = size * .54f * room / Math.max(box[2] - box[0] + 1, box[3] - box[1] + 1) * fix.scale / 100f;
         Bitmap g = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
         c.translate(size / 2f, size / 2f - fix.up * size / 100f);
         c.scale(k, k);

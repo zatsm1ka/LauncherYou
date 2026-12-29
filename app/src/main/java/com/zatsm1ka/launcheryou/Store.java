@@ -264,6 +264,14 @@ final class Store {
         saveShelves();
     }
 
+    /** @return false at the end of the row */
+    boolean shift(Shelf s, int by) {
+        int at = shelves.indexOf(s), to = at + by;
+        if (at < 0 || to < 0 || to >= shelves.size()) return false;
+        Collections.swap(shelves, at, to);
+        return true;
+    }
+
     void saveShelves() { c.getSharedPreferences("state", Context.MODE_PRIVATE).edit().putString("shelves", Shelf.write(shelves)).apply(); }
 
     /** Apps of a menu folder, by name. */
@@ -328,7 +336,7 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "9-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
+        String now = "10-" + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
                 + (cfg.look + cfg.lookMenu > 0 || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;

@@ -44,7 +44,9 @@ hold() { sw $1 $2 $1 $2 900 2; }
 
 $A shell settings put global hide_error_dialogs 1
 $A shell cmd package set-home-activity $P/.HomeActivity
-$A shell input keyevent 3; sleep 20; shot home1
+$A shell input keyevent 3; sleep 20; shot w1; press "Next"; sleep 2; shot w2; press "Apply: Everything at hand"; sleep 4; shot w3; press "Next"; sleep 2; shot w4; press "Start"; sleep 6; shot home0
+# дальше проверки рассчитаны на обычный вид
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; shot w5; press "Presets"; sleep 3; find "Apply: Clean"; press "Apply: Clean"; sleep 3; $A shell input keyevent 4; sleep 2; press "Icons"; sleep 2; find "Labels"; press "Labels.*"; sleep 1; $A shell input keyevent 4; sleep 1; $A shell input keyevent 3; sleep 5; shot home1
 echo "главный экран: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 $A shell dumpsys gfxinfo $P reset >/dev/null
 sw 50 70 50 25 250 4; shot drawer; $A shell dumpsys window | grep -E "mCurrentFocus" | head -2; $A shell uiautomator dump /sdcard/u.xml; $A exec-out cat /sdcard/u.xml | grep -oE "(text|content-desc|class)=\"[^\"]+\"" | head -40 | tr "\n" " "
@@ -53,7 +55,7 @@ for n in 1 2 3; do sw 50 70 50 25 200 1; $A shell input keyevent 4; sleep 1; don
 echo "плавность:"; $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames:|50th|90th|95th"
 sw 50 70 50 25; press "Find an app" >/dev/null; $A shell input tap $((W / 2)) $((H * 8 / 100)); sleep 2; $A shell input text "set"; sleep 2; shot search
 $A shell input keyevent 66; sleep 4; echo "поиск открыл: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
-$A shell input keyevent 3; sleep 2
+$A shell input keyevent 3; sleep 3; shot found; $A shell input keyevent 3; sleep 3
 hold 50 40; shot menu; press "Widgets"; sleep 4; shot widgets
 $A shell input tap $((W / 2)) $((H * 30 / 100)); sleep 3; press "Create|Allow|Создать|Разрешить"; sleep 4; shot widget1
 $A shell input tap $((W / 2)) $((H * 80 / 100)); sleep 1
@@ -66,7 +68,7 @@ press "Folder .*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
 hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
 XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Edit icon"; sleep 3; press "Accent"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1; sw 50 80 50 25 500 2; shot settings2; sw 50 25 50 90 300 2
-press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; press "Cookie"; sleep 1; $A shell input keyevent 4; sleep 2
+press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; for n in "Clover" "Diamond" "No plate"; do press "$n"; sleep 2; shot "s${n:0:2}"; done; $A shell input keyevent 3; sleep 6; shot bare; sw 50 70 50 25 250 3; shot bare2; $A shell input keyevent 3; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Cookie"; sleep 1; $A shell input keyevent 4; sleep 2
 press "Grid"; sleep 2; shot grid; press "Rows: more"; press "Menu"; sleep 2; shot grid2; press "Back"; sleep 1
 press "Presets"; sleep 3; shot presets1
 find "Apply: Material You"; press "Apply: Material You"; sleep 3; shot presets2
@@ -89,6 +91,12 @@ menuapp() {
   $A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; M=$(where "Files|Clock|Downloads"); echo "из меню: иконка на $M"; [ -z "$M" ] && return
   $A shell input tap $M; sleep 5; XY=$(where "Don.t allow|Deny"); [ -n "$XY" ] && { $A shell input tap $XY; sleep 3; }; echo "из меню открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 }
+# приложение, которое есть и на экране: открыто из меню, туда же и закрывается
+$A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; XY=$(where "Calendar"); $A shell input tap $XY; sleep 5; $A shell input keyevent 3; sleep 4; echo "календарь из меню, меню открыто: [$(where "Find an app")]"; shot both; $A shell input keyevent 3; sleep 3
+XY=$(where "Calendar"); $A shell input tap $XY; sleep 5; $A shell input keyevent 3; sleep 4; echo "календарь с экрана, меню закрыто: [$(where "Find an app")]"
+# закреплённый экран
+hold 50 60; press "Lock the screen layout"; sleep 3; XY=$(where "Calendar"); echo "закреплено, календарь: $XY"; $A shell input draganddrop $XY $((W / 2)) $((H * 62 / 100)) 1500; sleep 3; echo "после попытки: $(where "Calendar")"; shot lock
+hold 50 60; press "Unlock the screen layout"; sleep 3
 # папки в меню: новая, с двумя приложениями, открыть и запустить из неё
 $A shell input keyevent 3; sleep 4; sw 50 70 50 25 250 3; shot sh1; press "New folder|\\+ New folder"; sleep 3
 press "Folder name"; sleep 2; $A shell input text "Mine"; sleep 1; $A shell input keyevent 111; sleep 1; for n in "Files" "Clock" "Settings"; do press "$n: off"; sleep 1; done; shot sh2; for n in 1 2 3; do [ -n "$(where "Apps in the folder")" ] && { $A shell input keyevent 4; sleep 3; }; done
@@ -114,7 +122,7 @@ XY=$(where "Settings"); $A shell input swipe $XY $XY 900; sleep 3; shot actions;
 BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); PL=$(ls -d $ANDROID_HOME/platforms/android-3[0-9] | sort -V | tail -1)
 $BT/aapt2 compile --dir tools/pack/res -o pack.zip && $BT/aapt2 link -I $PL/android.jar --manifest tools/pack/AndroidManifest.xml -o pack.apk pack.zip
 keytool -genkeypair -keystore pack.jks -storepass 123456 -alias a -keyalg RSA -dname CN=a -validity 30 2>/dev/null; $BT/apksigner sign --ks pack.jks --ks-pass pass:123456 pack.apk && $A install -r pack.apk | tail -1
-$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Icons"; sleep 2; find "Icon pack"; press "Icon pack"; sleep 2; shot packs; press "Test pack"; sleep 4
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Icons"; sleep 2; find "Icon pack"; press "Icon pack"; sleep 2; shot packs; press "Test pack"; sleep 4; shot packon
 find "Notification dots"; press "Notification dots.*"; sleep 2; shot dots1; $A shell cmd notification allow_listener $P/$P.Dots; sleep 2; $A shell input keyevent 4; sleep 1
 press "Gestures"; sleep 2; press "Double tap"; sleep 2; shot gest1; press "Search"; sleep 2; shot gest2; $A shell input keyevent 4; sleep 1
 press "Smart folders"; sleep 3; shot smart; press "Make a folder"; sleep 3
@@ -128,6 +136,7 @@ XY=$(where "Gallery|Photos"); $A shell input swipe $XY $XY 900; sleep 2; shot tu
 if [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then for L in uk ru; do
   $A shell cmd locale set-app-locales $P --user 0 --locales $L; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 4; shot lang$L; sw 50 80 50 25 500 2; shot lang2$L
 done; $A shell cmd locale set-app-locales $P --user 0 --locales en; sleep 2; $A shell input keyevent 3; sleep 4; fi
+$A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; for n in 1 2 3; do [ -z "$(where "LauncherYou")" ] && { $A shell input keyevent 4; sleep 2; }; done; find "About"; press "About"; sleep 3; shot about; press "First steps"; sleep 3; shot again; $A shell input keyevent 4; sleep 3
 # сколько лаунчер работает, когда ничего не происходит: секунды процессора и кадры за 30 секунд
 load() {
   PID=$($A shell pidof $P | tr -d '\r'); HZ=100

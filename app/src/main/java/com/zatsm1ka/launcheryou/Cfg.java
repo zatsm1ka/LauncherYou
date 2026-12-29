@@ -20,6 +20,8 @@ final class Cfg {
     /** Folders on top of the menu; their apps only there. */
     final boolean shelves, shelfOnly;
     final boolean labels, half, turbo, letters, often, card, saver, dots, folderUp;
+    /** Nothing on the screen moves by a finger. */
+    final boolean fixed;
     /** What double tap, swipe down and swipe up over an icon do; see HomeActivity.act. */
     final int tap2, down, iconUp;
     /** Package of the icon pack, empty for none. */
@@ -34,7 +36,7 @@ final class Cfg {
         side = num(p, "side", 14, 0, 40);
         icon = num(p, "icon", 100, 60, 130);
         text = num(p, "text", 13, 10, 17);
-        shape = num(p, "shape", 0, 0, 2);
+        shape = num(p, "shape", 0, 0, Art.SHAPES - 1);
         drawerCols = num(p, "drawerCols", 4, 3, 7);
         back = num(p, "back", TINT, 0, 2);
         motion = num(p, "motion", 1, 0, 2);
@@ -46,6 +48,7 @@ final class Cfg {
         saver = yes(p, "saver", false);
         turbo = turboSet || saver && saving;
         dots = yes(p, "dots", false);
+        fixed = yes(p, "fixed", false);
         folderUp = yes(p, "folderUp", false);
         // two switches of the first versions became a choice
         tap2 = num(p, "tap2", yes(p, "lock", false) ? 1 : 0, 0, 7);

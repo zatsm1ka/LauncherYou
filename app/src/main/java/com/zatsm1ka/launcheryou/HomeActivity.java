@@ -152,6 +152,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         away = false;
         lastLaunch = 0;
         shownAt = android.os.SystemClock.uptimeMillis();
+        if (WelcomeActivity.waits(this)) startActivity(new Intent(this, WelcomeActivity.class));
         LauncherApps.PinItemRequest r = pin;
         pin = null;
         AppWidgetProviderInfo info = r == null || !r.isValid() ? null : r.getAppWidgetProviderInfo(this);
@@ -333,6 +334,14 @@ public final class HomeActivity extends Activity implements Store.Listener {
 
     /** The screen of a menu folder. @param key an app for a new one */
     void shelf(int n, String key) { start(new Intent(this, ShelvesActivity.class).putExtra("n", n).putExtra("key", key), -1); }
+
+    void fixed(boolean on) {
+        Cfg.prefs(this).edit().putBoolean("fixed", on).apply();
+        show();
+        say(Str.s(on ? R.string.fixed_now : R.string.unfixed_now));
+    }
+
+    void fixedHint() { say(Str.s(R.string.fixed_hint)); }
 
     void copy(String s) {
         ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("LauncherYou", s));

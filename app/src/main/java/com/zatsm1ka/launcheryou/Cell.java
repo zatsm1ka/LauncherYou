@@ -94,7 +94,7 @@ final class Cell extends View {
             paint.setColor(plate);
             c.save();
             c.translate(r.left, r.top);
-            c.drawPath(Art.plate(shape == 2 ? 1 : shape, r.width()), paint);
+            c.drawPath(Art.plate(Art.roomy(shape), r.width()), paint);
             c.restore();
             paint.setColor(0xFF000000);
             float s = r.width() * .29f, gap = r.width() * .055f;
