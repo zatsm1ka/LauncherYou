@@ -48,6 +48,14 @@ $A shell cmd package set-home-activity $P/.HomeActivity
 $A shell input keyevent 3; sleep 20; shot w1; press "Next"; sleep 2; shot w2; press "Apply: Everything at hand"; sleep 4; shot w3; press "Next"; sleep 2; shot w4; press "Start"; sleep 6; shot home0
 # дальше проверки рассчитаны на обычный вид
 $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; shot w5; press "Presets"; sleep 3; find "Apply: Clean"; press "Apply: Clean"; sleep 3; $A shell input keyevent 4; sleep 2; press "Icons"; sleep 2; find "Labels"; press "Labels.*"; sleep 1; $A shell input keyevent 4; sleep 1; $A shell input keyevent 3; sleep 5; shot home1
+# быстрый режим: только формы иконок
+if [ "$QUICK" = "true" ]; then
+  for K in "Theme" "Original"; do for F in "Clover" "Flower" "Hexagon" "Diamond" "Drop" "Arch" "Leaf" "Squircle" "No plate"; do
+    $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; top; [ -n "$(where "Presets")" ] && { press "Icons"; sleep 2; }
+    press "$K"; sleep 1; find "$F"; press "$F"; sleep 1; $A shell input keyevent 3; sleep 5; shot "q${K:0:1}${F:0:2}"
+  done; sw 50 70 50 25 250 3; shot "q${K:0:1}menu"; $A shell input keyevent 3; sleep 2; done
+  finish 0
+fi
 echo "главный экран: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 $A shell dumpsys gfxinfo $P reset >/dev/null
 sw 50 70 50 25 250 4; shot drawer; $A shell dumpsys window | grep -E "mCurrentFocus" | head -2; $A shell uiautomator dump /sdcard/u.xml; $A exec-out cat /sdcard/u.xml | grep -oE "(text|content-desc|class)=\"[^\"]+\"" | head -40 | tr "\n" " "
@@ -69,7 +77,7 @@ press "Folder .*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
 hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
 XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Edit icon"; sleep 3; press "Accent"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1; sw 50 80 50 25 500 2; shot settings2; sw 50 25 50 90 300 2
-press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; for n in "Clover" "Diamond" "No plate"; do find "$n"; press "$n"; sleep 2; $A shell input keyevent 3; sleep 6; shot "s${n:0:2}"; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; done; $A shell input keyevent 3; sleep 6; shot bare; sw 50 70 50 25 250 3; shot bare2; $A shell input keyevent 3; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; find "Cookie"; press "Cookie"; sleep 1; $A shell input keyevent 4; sleep 2
+press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; for F in "Clover" "Diamond" "No plate"; do find "$F"; press "$F"; sleep 2; $A shell input keyevent 3; sleep 6; shot "s${F:0:2}"; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; done; $A shell input keyevent 3; sleep 6; shot bare; sw 50 70 50 25 250 3; shot bare2; $A shell input keyevent 3; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; find "Cookie"; press "Cookie"; sleep 1; $A shell input keyevent 4; sleep 2
 press "Grid"; sleep 2; shot grid; press "Rows: more"; press "Menu"; sleep 2; shot grid2; press "Back"; sleep 1
 press "Presets"; sleep 3; shot presets1
 find "Apply: Material You"; press "Apply: Material You"; sleep 3; shot presets2

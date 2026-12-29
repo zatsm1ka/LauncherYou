@@ -9,6 +9,10 @@ on:
       api:
         description: 'Версии Android для проверки'
         default: '[26, 33]'
+      quick:
+        description: 'Проверить только формы иконок'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -103,6 +107,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          QUICK: ${{ inputs.quick }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
