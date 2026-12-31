@@ -56,6 +56,35 @@ if [ "$QUICK" = "true" ]; then
   done; sw 50 70 50 25 250 3; shot "q${K:0:1}menu"; $A shell input keyevent 3; sleep 2; done
   finish 0
 fi
+# анимации: каждая на видео, кадры видео склеены в один снимок
+film() {
+  $A shell "screenrecord --time-limit 7 --bit-rate 6000000 /sdcard/v.mp4 & sleep 1.5; $2; wait"; $A pull /sdcard/v.mp4 v.mp4 >/dev/null
+  rm -f k*.png; ffmpeg -v error -y -i v.mp4 -vf "mpdecimate=hi=400:lo=200:frac=0.02,scale=170:-1,tile=12x4" -frames:v 1 -fps_mode vfr k.png
+  python3 - "$1" <<'PY'
+import base64, io, os, sys
+from PIL import Image
+if not os.path.exists('k.png'): print('видео не записалось:', sys.argv[1]); sys.exit()
+b = io.BytesIO(); Image.open('k.png').convert('RGB').save(b, 'JPEG', quality=70); s = base64.b64encode(b.getvalue()).decode()
+for n in range(0, len(s), 3000): print('SHOT', sys.argv[1], s[n:n + 3000])
+PY
+}
+if [ "$MOVES" = "true" ]; then
+  which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+  XY=$(where "Settings"); LOW=$(where "Camera"); echo "настройки на $XY, камера на $LOW"
+  $A shell input tap $LOW; sleep 6; for n in 1 2 3; do P2=$(where "Don.t allow|Deny|Next|While using the app"); [ -n "$P2" ] && { $A shell input tap $P2; sleep 2; }; done; $A shell input keyevent 3; sleep 4
+  for K in "Drop" "Card" "Shape" "Mist" "Window"; do
+    $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; find "$K"; press "$K"; sleep 3; [ "$K" = "Drop" ] && shot ways
+    $A shell input keyevent 3; sleep 4; film "v$K" "input tap $LOW; sleep 2; input keyevent 3"; sleep 1
+    echo "$K, на экране: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"; shot "e$K"
+  done
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; find "Drop"; press "Drop"; sleep 2; $A shell input keyevent 3; sleep 4
+  # развернуть на полпути, потом много раз подряд, потом из меню
+  film vHalf "input tap $LOW; input keyevent 3; sleep 1.5; input tap $LOW; sleep 0.1; input keyevent 3"
+  for n in 1 2 3 4 5 6 7 8; do $A shell "input tap $LOW; sleep 0.$n; input keyevent 3; sleep 0.3"; done; sleep 3; shot eHalf
+  $A shell "input tap $LOW"; sleep 4; echo "после частых нажатий открыто: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"; $A shell input keyevent 3; sleep 3
+  sw 50 70 50 25 250 3; M=$(where "Files|Clock|Calendar"); echo "в меню: $M"; film vMenu "input tap $M; sleep 2; input keyevent 3"; shot eMenu; $A shell input keyevent 3; sleep 3; shot eEnd
+  finish 0
+fi
 echo "главный экран: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"
 $A shell dumpsys gfxinfo $P reset >/dev/null
 sw 50 70 50 25 250 4; shot drawer; $A shell dumpsys window | grep -E "mCurrentFocus" | head -2; $A shell uiautomator dump /sdcard/u.xml; $A exec-out cat /sdcard/u.xml | grep -oE "(text|content-desc|class)=\"[^\"]+\"" | head -40 | tr "\n" " "

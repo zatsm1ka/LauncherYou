@@ -165,6 +165,11 @@ public final class SettingsActivity extends Activity {
         card = ui.card(body);
         ui.section(card, Str.s(R.string.motion));
         ui.chips(card, new String[]{Str.s(R.string.soft), Str.s(R.string.springy), Str.s(R.string.quick)}, c.motion, n -> num("motion", n));
+        TextView ways = ui.text(Str.s(R.string.opening), 16.5f, ui.p.text, false);
+        ways.setPadding(0, ui.px(18), 0, ui.px(8));
+        card.addView(ways);
+        ways(card, c);
+        ui.hint(card, Str.s(c.turbo ? R.string.opening_turbo : R.string.opening2));
 
         turbo(body, c);
 
@@ -199,7 +204,7 @@ public final class SettingsActivity extends Activity {
         ui.text(card, Str.s(R.string.about_text));
         card = ui.card(body);
         ui.section(card, Str.s(R.string.whats_new));
-        ui.text(card, Str.s(R.string.news_10));
+        ui.text(card, Str.s(R.string.news_11));
         card = ui.card(body);
         ui.link(card, Str.s(R.string.report), Str.s(R.string.report2), () -> {
             String s = "LauncherYou " + version() + "\n" + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n" + Str.s(R.string.report_text);
@@ -385,6 +390,93 @@ public final class SettingsActivity extends Activity {
 
         card = ui.card(body);
         ui.hint(card, Str.s(R.string.strange));
+    }
+
+    /** How apps open: small phones that show it. */
+    private void ways(LinearLayout card, Cfg c) {
+        int[] names = {R.string.fly_drop, R.string.fly_card, R.string.fly_shape, R.string.fly_mist, R.string.fly_window};
+        final Way[] all = new Way[names.length];
+        LinearLayout row = ui.row();
+        Bitmap icon = null;
+        for (App a : Store.get(this).apps) if (icon == null && !a.hidden) icon = a.icon;
+        for (int i = 0; i < names.length; i++) {
+            final int n = i;
+            LinearLayout one = ui.column();
+            one.setGravity(Gravity.CENTER_HORIZONTAL);
+            all[i] = new Way(i, c, icon, i == c.open);
+            one.addView(all[i], new LinearLayout.LayoutParams(ui.px(54), ui.px(100)));
+            TextView t = ui.text(Str.s(names[i]), 12.5f, ui.p.text2, false);
+            t.setGravity(Gravity.CENTER_HORIZONTAL);
+            t.setSingleLine();
+            t.setPadding(0, ui.px(4), 0, 0);
+            one.addView(t);
+            one.setContentDescription(Str.s(names[i]));
+            one.setOnClickListener(v -> {
+                for (int k = 0; k < all.length; k++) all[k].on(k == n);
+                num("open", n);
+                all[n].play();
+            });
+            row.addView(one, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private final class Way extends View {
+        private static final float REST = .5f;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF from = new RectF();
+        private final Fly fly;
+        private final Spring spring = new Spring(.55f, 1, REST, v -> invalidate());
+        private boolean on;
+
+        Way(int style, Cfg c, Bitmap icon, boolean on) {
+            super(SettingsActivity.this);
+            this.on = on;
+            fly = new Fly(style, c.shape, icon, ui.p.primary, ui.px(54) / 360f);
+            fly.paper = ui.p.primary;
+            setClipToOutline(true);
+            setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), ui.px(13)); }
+            });
+        }
+
+        void on(boolean now) {
+            on = now;
+            invalidate();
+        }
+
+        /** Closes, opens, closes and stops half way again. */
+        void play() {
+            spring.set(0);
+            spring.to(1, 0, () -> spring.to(0, 0, () -> spring.to(REST, 0)));
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            spring.stop();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(), s = w * .19f, gap = (w - 4 * s) / 5, v = spring.value;
+            c.drawColor(ui.p.card2);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Art.fade(ui.p.text2, Math.round(80 * (1 - .6f * Math.max(0, Math.min(1, v))))));
+            for (int row = 0; row < 5; row++) for (int i = 0; i < 4; i++) {
+                float x = gap + i * (s + gap), y = h * .08f + row * (s + gap * 2.2f) + (row == 4 ? gap : 0);
+                if (row == 4 && i == 1) from.set(x, y, x + s, y + s);
+                else c.drawCircle(x + s / 2, y + s / 2, s / 2, paint);
+            }
+            fly.draw(c, from, w, h, v, false);
+            if (!on) return;
+            float line = ui.px(3);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(line);
+            paint.setColor(ui.p.primary);
+            c.drawRoundRect(line / 2, line / 2, w - line / 2, h - line / 2, ui.px(12), ui.px(12), paint);
+        }
     }
 
     /** All shapes with their names, four in a row. */

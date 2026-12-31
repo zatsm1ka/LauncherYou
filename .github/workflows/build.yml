@@ -13,6 +13,10 @@ on:
         description: 'Проверить только формы иконок'
         type: boolean
         default: false
+      moves:
+        description: 'Проверить только открытие и закрытие приложений'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -109,6 +113,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           QUICK: ${{ inputs.quick }}
+          MOVES: ${{ inputs.moves }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64

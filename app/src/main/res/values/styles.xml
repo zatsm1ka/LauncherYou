@@ -34,4 +34,9 @@
         <item name="android:taskCloseEnterAnimation">@anim/home_in</item>
         <item name="android:taskCloseExitAnimation">@anim/app_out</item>
     </style>
+    <style name="FlyWindow" parent="@style/HomeWindow">
+        <item name="android:wallpaperOpenExitAnimation">@anim/fly_out</item>
+        <item name="android:taskToFrontExitAnimation">@anim/fly_out</item>
+        <item name="android:taskCloseExitAnimation">@anim/fly_out</item>
+    </style>
 </resources>

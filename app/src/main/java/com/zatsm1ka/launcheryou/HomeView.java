@@ -369,8 +369,11 @@ final class HomeView extends FrameLayout {
     private void depth() {
         float in = folder == null ? 0 : folder.open;
         // under the sheet the screen steps back a little, gets darker and is gone at two fifths of the way
-        float k = cfg.turbo ? 1 : (1 - .03f * Math.min(1, drawer.open / .4f) - .04f * in) * zoom.value;
-        float alpha = drawer.open >= .4f ? 0 : cfg.turbo ? 1 : (1 - .85f * in) * shine();
+        float far = flights.isEmpty() ? 0 : -1;
+        for (Flight f : flights) far = Math.max(far, f.spring.value);
+        float k = cfg.turbo ? 1 : (1 - .03f * Math.min(1, drawer.open / .4f) - .04f * in) * zoom.value * away(far);
+        float alpha = drawer.open >= .4f ? 0 : cfg.turbo ? 1 : (1 - .85f * in) * shine() * (1 - .62f * Math.max(0, Math.min(1, far)));
+        soften(drawer.open > 0 ? 0 : far);
         for (View v : new View[]{pager, dock}) {
             if (v == null) continue;
             // both turn around the middle of the screen, so they move as one
@@ -380,6 +383,21 @@ final class HomeView extends FrameLayout {
             v.setScaleY(k);
             v.setAlpha(alpha);
             fast(v, k != 1 && alpha > 0);
+        }
+    }
+
+    /** The size of the screen behind an app that is on its way, 0 closed and 1 open. */
+    private static float away(float v) { return 1 - .07f * v; }
+
+    private int soft;
+
+    /** The screen gets out of focus behind the app. Only where the phone itself can afford blur. */
+    private void soften(float v) {
+        int step = Math.round(Math.max(0, Math.min(1, v)) * 6);
+        if (step == soft || !a.blurs()) return;
+        soft = step;
+        if (android.os.Build.VERSION.SDK_INT >= 31) for (View x : new View[]{pager, dock}) {
+            if (x != null) x.setRenderEffect(step == 0 ? null : android.graphics.RenderEffect.createBlurEffect(step * 2 * ui.dp, step * 2 * ui.dp, android.graphics.Shader.TileMode.DECAL));
         }
     }
 
@@ -473,12 +491,15 @@ final class HomeView extends FrameLayout {
     boolean stays() { return above != null && tapped != null; }
 
     void launch(App app, boolean menu, View from) {
-        endLaunch();
+        boolean own = cfg.open != Fly.WINDOW;
+        // with own pictures the last app may still be landing while the next one starts
+        if (!own || from == null) endLaunch();
         above = app.key;
         aboveIcon = menu ? app.menu : app.icon;
         back = false;
+        if (own && from != null) fly(app, menu, from);
         // under the open menu nobody sees it
-        if (drawer.open < 1) {
+        else if (drawer.open < 1) {
             zoom.tune(.35f, 1);
             zoom.to(.97f, 0);
         }
@@ -486,14 +507,23 @@ final class HomeView extends FrameLayout {
         tapped = menu && from instanceof Cell ? drawer.cell(app.key, (Cell) from) : null;
         Cell to = tapped != null ? tapped : home(app.key);
         if (tapped != null) drawer.keyboard(false);
-        if (to == null) a.aim(.5f, .94f);
+        if (own) a.melt();
+        else if (to == null) a.aim(.5f, .94f);
         else {
             RectF r = place(to);
             a.aim(r.centerX() / Math.max(1, getWidth()), r.centerY() / Math.max(1, getHeight()));
         }
         // the app did not come: the screen returns
         final int mine = ++turn;
-        postDelayed(() -> { if (mine == turn && above != null && hasWindowFocus()) calm(); }, 3000);
+        postDelayed(() -> {
+            if (mine != turn || above == null || !hasWindowFocus()) return;
+            if (flight == null) calm();
+            else {
+                above = null;
+                tapped = null;
+                flight.back(0);
+            }
+        }, 3000);
     }
 
     /** Nothing lies above. */
@@ -524,6 +554,15 @@ final class HomeView extends FrameLayout {
         }
         above = null;
         tapped = null;
+        if (by == null && flight != null && flight.opening) {
+            // caught before the app has come: the same picture turns around
+            if (menu && drawer.open < 1) {
+                sheet.stop();
+                open(1);
+            }
+            flight.back(0);
+            return;
+        }
         endLaunch();
         // another app is being closed, or the icon is gone: the usual way to the page
         if (menu && (in == null || by != null && !key.startsWith(start(by)))) {
@@ -544,6 +583,11 @@ final class HomeView extends FrameLayout {
             // the system lights the screen up itself
             back = false;
             depth();
+            return;
+        }
+        if (key != null && cfg.open != Fly.WINDOW) {
+            flight = new Flight(key, aboveIcon, store.byKey.get(key), in != null);
+            flight.land(in != null ? in : home(key));
             return;
         }
         if (key != null) {
@@ -668,6 +712,7 @@ final class HomeView extends FrameLayout {
     }
 
     private void endLaunch() {
+        while (!flights.isEmpty()) flights.get(0).end();
         leave();
         if (hidden != null) hidden.setAlpha(1);
         hidden = null;
@@ -675,6 +720,123 @@ final class HomeView extends FrameLayout {
         launch.spring.stop();
         removeView(launch);
         launch = null;
+    }
+
+    // --- Windows the launcher draws itself, see Fly
+
+    /** All that are on their way, and the last one. */
+    private final List<Flight> flights = new ArrayList<>();
+    private Flight flight;
+
+    private void fly(App app, boolean menu, View from) {
+        for (Flight f : flights) if (f.key.equals(app.key) && f.cell == from) {
+            // it has not landed yet and is called again
+            flight = f;
+            f.bringToFront();
+            f.open();
+            return;
+        }
+        flight = new Flight(app.key, menu ? app.menu : app.icon, app, menu);
+        flight.start(from);
+    }
+
+    /** Never takes touches: the icons under it answer at once, also in the middle of the movement. */
+    private final class Flight extends View {
+        final String key;
+        private final Fly fly;
+        private final boolean menu;
+        private final RectF to = new RectF(), now = new RectF();
+        private Cell cell;
+        private boolean lost, gone;
+        boolean opening;
+        final Spring spring = new Spring(.38f, 1, 0, v -> {
+            depth();
+            invalidate();
+        });
+
+        /** @param menu the icon stands in the menu: it does not step back with the screen */
+        Flight(String key, Bitmap icon, App app, boolean menu) {
+            super(a);
+            this.key = key;
+            this.menu = menu;
+            fly = new Fly(cfg.open, cfg.shape, icon, ui.p.card, ui.dp);
+            if (app != null) fly.learn(a, app);
+            flights.add(this);
+            HomeView.this.addView(this, new LayoutParams(-1, -1));
+        }
+
+        void start(View from) {
+            if (from instanceof Cell && HomeView.this.folder == null) {
+                to.set(place((Cell) from));
+            } else {
+                int[] me = new int[2], it = new int[2];
+                HomeView.this.getLocationInWindow(me);
+                from.getLocationInWindow(it);
+                to.set(from instanceof Cell ? ((Cell) from).icon() : new RectF(0, 0, from.getWidth(), from.getHeight()));
+                // the finger has pressed it in a little
+                to.offset(it[0] - me[0] - from.getWidth() * (1 - from.getScaleX()) / 2, it[1] - me[1] - from.getHeight() * (1 - from.getScaleY()) / 2);
+            }
+            if (from instanceof Cell) take((Cell) from);
+            open();
+        }
+
+        /** The picture stands for the icon now. A folder stays: the app only melts into it. */
+        private void take(Cell c) {
+            lost = folder(c);
+            cell = c;
+            if (!lost) c.setAlpha(0);
+        }
+
+        void open() {
+            opening = true;
+            spring.tune(cfg.motion == 0 ? .46f : cfg.motion == 1 ? .38f : .28f, 1);
+            spring.to(1, spring.speed());
+        }
+
+        /** From the open app into this icon, or down when it is not on this page. */
+        void land(Cell c) {
+            if (c != null) {
+                to.set(place(c));
+                take(c);
+            } else {
+                lost = true;
+                float s = cfg.iconPx(a), x = HomeView.this.getWidth() / 2f, y = HomeView.this.getHeight() - s * 1.2f;
+                to.set(x - s / 2, y - s / 2, x + s / 2, y + s / 2);
+            }
+            spring.set(1);
+            // the real window needs a moment to melt
+            back(40);
+        }
+
+        void back(int wait) {
+            opening = false;
+            if (wait > 0) {
+                postDelayed(() -> { if (!gone && !opening) back(0); }, wait);
+                return;
+            }
+            float speed = spring.speed();
+            spring.tune(cfg.motion == 0 ? .50f : cfg.motion == 1 ? .43f : .30f, cfg.motion == 1 ? .80f : 1);
+            spring.to(0, speed, this::end);
+        }
+
+        void end() {
+            if (gone) return;
+            gone = true;
+            spring.stop();
+            if (cell != null) cell.setAlpha(1);
+            flights.remove(this);
+            if (flight == this) flight = null;
+            HomeView.this.removeView(this);
+            depth();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float v = Math.max(-.14f, Math.min(1, spring.value)), w = getWidth(), h = getHeight(), z = menu ? 1 : away(v);
+            if (menu && v > 0) c.drawColor(Art.fade(ui.page(), Math.round(130 * v)));
+            now.set(w / 2 + (to.left - w / 2) * z, h / 2 + (to.top - h / 2) * z, w / 2 + (to.right - w / 2) * z, h / 2 + (to.bottom - h / 2) * z);
+            fly.draw(c, now, w, h, v, lost);
+        }
     }
 
     /** Never takes touches: the icons under it answer at once, also in the middle of the movement. */

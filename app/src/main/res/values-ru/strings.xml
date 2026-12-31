@@ -239,7 +239,7 @@
     <string name="updated_">"LauncherYou обновился до "</string>
     <string name="updated2">"Посмотри, что появилось."</string>
     <string name="whats_new">"Что нового"</string>
-    <string name="news_10">"• 9 новых форм иконок\n• Папки в меню приложений\n• Один выбор вида для всех иконок\n• Приложение закрывается туда, откуда его открыли\n• Экран можно закрепить\n• В пресет входят папки меню и правки иконок"</string>
+    <string name="news_11">"• Новые анимации открытия и закрытия: капля, карточка, форма иконки и туман\n• Окно по дороге перекрашивается в цвет приложения\n• Нажми «домой» на полпути, и оно развернётся обратно"</string>
     <string name="report">"Сообщить о баге"</string>
     <string name="report2">"Скопирует модель телефона и версию и откроет канал"</string>
     <string name="report_text">"Что случилось: "</string>
@@ -248,4 +248,12 @@
     <string name="hello_again">"Первые шаги"</string>
     <string name="hello_again2">"Показать экраны из начала ещё раз"</string>
     <string name="thanks">"Значки: Material Symbols, Google, Apache License 2.0. Скорость анимаций подобрана по Launcher3, Android Open Source Project и ArrowOS, Apache License 2.0."</string>
+    <string name="opening">"Как открываются приложения"</string>
+    <string name="opening2">"Нажми, чтобы посмотреть. Если закрывать свайпом «домой», окно ведёт сам Android."</string>
+    <string name="opening_turbo">"Сейчас выключено: турбо работает без анимаций"</string>
+    <string name="fly_drop">"Капля"</string>
+    <string name="fly_card">"Карточка"</string>
+    <string name="fly_shape">"Форма"</string>
+    <string name="fly_mist">"Туман"</string>
+    <string name="fly_window">"Окно"</string>
 </resources>

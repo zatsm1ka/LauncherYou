@@ -240,7 +240,7 @@
     <string name="updated_">"LauncherYou was updated to "</string>
     <string name="updated2">"See what has been added."</string>
     <string name="whats_new">"What’s new"</string>
-    <string name="news_10">"• 9 new icon shapes\n• Folders in the app menu\n• One look for all icons\n• Apps close to where they were opened\n• The screen layout can be locked\n• Presets keep menu folders and icon changes"</string>
+    <string name="news_11">"• New animations for opening and closing apps: drop, card, icon shape and mist\n• The window takes the color of the app on its way\n• Press Home half way and it turns back"</string>
     <string name="report">"Report a bug"</string>
     <string name="report2">"Copies the phone model and version and opens the channel"</string>
     <string name="report_text">"What happened: "</string>
@@ -249,4 +249,12 @@
     <string name="hello_again">"First steps"</string>
     <string name="hello_again2">"Show the first screens again"</string>
     <string name="thanks">"Symbols: Material Symbols, Google, Apache License 2.0. The speed of movements follows Launcher3, Android Open Source Project and ArrowOS, Apache License 2.0."</string>
+    <string name="opening">"How apps open"</string>
+    <string name="opening2">"Tap one to see it. With the home swipe Android flies the closing window itself."</string>
+    <string name="opening_turbo">"Off now: turbo works without animations"</string>
+    <string name="fly_drop">"Drop"</string>
+    <string name="fly_card">"Card"</string>
+    <string name="fly_shape">"Shape"</string>
+    <string name="fly_mist">"Mist"</string>
+    <string name="fly_window">"Window"</string>
 </resources>

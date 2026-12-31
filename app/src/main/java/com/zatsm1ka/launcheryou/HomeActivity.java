@@ -289,6 +289,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
 
     private static final int COLS = 11, ROWS = 15;
 
+    /** The next closing window only melts away: the launcher draws the way into the icon itself. */
+    void melt() { getWindow().setWindowAnimations(R.style.FlyWindow); }
+
     /** The next closing window goes to this point of the screen. Android takes the movement from the style of our window. */
     void aim(float x, float y) {
         int cx = Math.max(0, Math.min(COLS - 1, Math.round((x - .06f) / .88f * (COLS - 1)))), cy = Math.max(0, Math.min(ROWS - 1, Math.round((y - .06f) / .88f * (ROWS - 1))));
@@ -299,10 +302,13 @@ public final class HomeActivity extends Activity implements Store.Listener {
 
     private void go(App app, Rect r, boolean turbo) {
         ActivityOptions how;
+        Cfg cfg = Cfg.load(this);
         if (turbo) {
             how = ActivityOptions.makeCustomAnimation(this, 0, 0);
         } else if (r.isEmpty()) {
             how = ActivityOptions.makeCustomAnimation(this, R.anim.app_in, R.anim.hold);
+        } else if (cfg.open != Fly.WINDOW) {
+            how = ActivityOptions.makeCustomAnimation(this, cfg.motion == 0 ? R.anim.fly_in_0 : cfg.motion == 1 ? R.anim.fly_in_1 : R.anim.fly_in_2, R.anim.fly_hold);
         } else {
             // the window itself grows out of the icon, in its own proportions
             int[] me = new int[2];

@@ -13,6 +13,7 @@ final class Spring implements Choreographer.FrameCallback {
     private float target, from, speed0;
     private double w, z;
     private long start;
+    private double time;
     private boolean running;
     private Runnable end;
     float value;
@@ -30,6 +31,12 @@ final class Spring implements Choreographer.FrameCallback {
     }
 
     boolean running() { return running; }
+
+    /** How fast it moves now, to hand the movement over. */
+    float speed() {
+        if (!running || start == 0) return 0;
+        return (float) ((at(time + .002, from, target, speed0, w, z) - at(time, from, target, speed0, w, z)) / .002);
+    }
 
     float target() { return running ? target : value; }
 
@@ -63,6 +70,7 @@ final class Spring implements Choreographer.FrameCallback {
         if (!running) return;
         if (start == 0) start = now;
         double t = (now - start) / 1e9;
+        time = t;
         value = (float) at(t, from, target, speed0, w, z);
         boolean done = t > .05 && Math.abs(value - target) < .0008 && Math.abs(at(t + .016, from, target, speed0, w, z) - value) < .0004 || t > 3;
         if (done) {
