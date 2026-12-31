@@ -13,6 +13,23 @@ final class Cfg {
     final int cols, rows, dock, side, icon, text, shape, drawerCols, back, motion;
     /** How apps open and close, see Fly. */
     final int open;
+    /** Their speed: 1 as it is thought out, .5 half, 2 twice. */
+    final float openPace, closePace;
+    /** Room under the bottom row, dp. */
+    final int dockUp;
+    /** Plates turn around the signs: 0 never, 1 for a while, 2 always. */
+    final int spin;
+    /** The highest frame rate of the screen. */
+    final boolean fastest;
+    /** A line around the screen and a sound when the charger is put in. */
+    final boolean charge, chargeSound;
+    /** The line: 0 even, 1 a wave; its color: 0 of the launcher, 1 green, 2 rainbow; dp. */
+    final int chargeLine, chargeColor, chargeWide;
+    /** Swipes from the edges for phones without their own; width of the edge in dp. */
+    final boolean edgeBack, edgeHome;
+    final int edgeSize;
+    /** All themed icons as a picture in two colors. */
+    final boolean detail;
     /** How solid the back of the menu is, percent. */
     final int veil;
     /** Color of the launcher and the themed icons: -1 as the phone, 0..359 a hue, 360 grey. */
@@ -31,18 +48,33 @@ final class Cfg {
     /** Turbo as it is set, without the power saver. */
     final boolean turboSet;
 
-    private Cfg(SharedPreferences p, boolean saving) {
-        cols = num(p, "cols", 4, 3, 7);
-        rows = num(p, "rows", 6, 4, 9);
-        dock = num(p, "dock", 5, 3, 7);
-        side = num(p, "side", 14, 0, 40);
-        icon = num(p, "icon", 100, 60, 130);
-        text = num(p, "text", 13, 10, 17);
+    /** @param wide a tablet */
+    private Cfg(SharedPreferences p, boolean saving, boolean wide) {
+        cols = num(p, "cols", wide ? 6 : 4, 3, MOST);
+        rows = num(p, "rows", wide ? 5 : 6, 4, 9);
+        dock = num(p, "dock", wide ? 7 : 5, 3, MOST);
+        side = num(p, "side", wide ? 40 : 14, 0, 40);
+        icon = num(p, "icon", wide ? 120 : 100, 60, 160);
+        text = num(p, "text", wide ? 14 : 13, 10, 20);
         shape = num(p, "shape", 0, 0, Art.SHAPES - 1);
-        drawerCols = num(p, "drawerCols", 4, 3, 7);
+        drawerCols = num(p, "drawerCols", wide ? 7 : 4, 3, MOST);
         back = num(p, "back", TINT, 0, 2);
         motion = num(p, "motion", 1, 0, 2);
         open = num(p, "open", Fly.DROP, 0, Fly.COUNT - 1);
+        openPace = num(p, "openPace", 100, 40, 200) / 100f;
+        closePace = num(p, "closePace", 100, 40, 200) / 100f;
+        dockUp = num(p, "dockUp", 0, 0, 80);
+        spin = num(p, "spin", 0, 0, 2);
+        fastest = yes(p, "fastest", true);
+        charge = yes(p, "charge", true);
+        chargeSound = yes(p, "chargeSound", false);
+        chargeLine = num(p, "chargeLine", 1, 0, 1);
+        chargeColor = num(p, "chargeColor", 0, 0, 2);
+        chargeWide = num(p, "chargeWide", 6, 2, 16);
+        edgeBack = yes(p, "edgeBack", true);
+        edgeHome = yes(p, "edgeHome", true);
+        edgeSize = num(p, "edgeSize", 18, 10, 36);
+        detail = yes(p, "detail", false);
         veil = num(p, "veil", 60, 20, 100);
         hue = num(p, "hue", -1, -1, 360);
         labels = yes(p, "labels", true);
@@ -86,11 +118,19 @@ final class Cfg {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("launcher", Context.MODE_PRIVATE); }
 
+    /** Most columns there may be. */
+    static final int MOST = 10;
+
+    static boolean wide(Context c) { return c.getResources().getConfiguration().smallestScreenWidthDp >= 600; }
+
+    /** What is remembered and is not a setting. */
+    static SharedPreferences state(Context c) { return c.getSharedPreferences("state", Context.MODE_PRIVATE); }
+
     static int hue(Context c) { return num(prefs(c), "hue", -1, -1, 360); }
 
     static Cfg load(Context c) {
         SharedPreferences p = prefs(c);
-        return new Cfg(p, yes(p, "saver", false) && ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).isPowerSaveMode());
+        return new Cfg(p, yes(p, "saver", false) && ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).isPowerSaveMode(), wide(c));
     }
 
     static String word(SharedPreferences p, String key) {
@@ -109,6 +149,11 @@ final class Cfg {
     float swing() { return motion == 0 ? .50f : motion == 1 ? .40f : .27f; }
 
     float damping() { return motion == 1 ? .80f : 1; }
+
+    /** Seconds of a swing for the pictures of Fly. */
+    float opening() { return (motion == 0 ? .58f : motion == 1 ? .46f : .32f) / openPace; }
+
+    float closing() { return (motion == 0 ? .58f : motion == 1 ? .50f : .34f) / closePace; }
 
     Spring spring(float value, Spring.Step step) { return new Spring(swing(), damping(), value, step); }
 

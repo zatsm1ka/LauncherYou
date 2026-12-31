@@ -32,6 +32,7 @@ public final class WelcomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!Cfg.wide(this)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         if (b != null) page = b.getInt("page");
         show();
     }

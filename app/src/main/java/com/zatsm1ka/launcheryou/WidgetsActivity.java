@@ -35,6 +35,7 @@ public final class WidgetsActivity extends Activity {
     private static final class Row {
         AppWidgetProviderInfo info;
         String name, app;
+        boolean shy;
     }
 
     private final List<Row> rows = new ArrayList<>();
@@ -50,11 +51,14 @@ public final class WidgetsActivity extends Activity {
         thread = new HandlerThread("previews");
         thread.start();
         work = new Handler(thread.getLooper());
+        boolean ours = false;
         AppWidgetManager m = AppWidgetManager.getInstance(this);
         for (UserHandle user : ((UserManager) getSystemService(USER_SERVICE)).getUserProfiles()) {
             for (AppWidgetProviderInfo i : m.getInstalledProvidersForProfile(user)) {
-                if (android.os.Build.VERSION.SDK_INT >= 28 && (i.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER) != 0) continue;
                 Row r = new Row();
+                // some makers hide their own clocks from other launchers: they are shown at the end, a try costs nothing
+                r.shy = android.os.Build.VERSION.SDK_INT >= 28 && (i.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER) != 0;
+                ours |= i.provider.getPackageName().equals(OURS);
                 r.info = i;
                 r.name = String.valueOf(i.loadLabel(getPackageManager()));
                 r.app = i.provider.getPackageName();
@@ -66,13 +70,25 @@ public final class WidgetsActivity extends Activity {
         Collections.sort(rows, (x, y) -> {
             boolean a = x.info.provider.getPackageName().equals(OURS), c = y.info.provider.getPackageName().equals(OURS);
             if (a != c) return a ? -1 : 1;
+            if (x.shy != y.shy) return x.shy ? 1 : -1;
             int n = order.compare(x.app, y.app);
             return n != 0 || a ? n : order.compare(x.name, y.name);
         });
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(false, outer);
-        body.setPadding(ui.px(16), 0, ui.px(16), 0);
+        body.setPadding(ui.side(), 0, ui.side(), 0);
         ui.head(body, Str.s(R.string.widgets));
+        if (!ours) {
+            LinearLayout more = ui.card(body);
+            ui.link(more, Str.s(R.string.more_widgets), Str.s(R.string.more_widgets2), () -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/zatsm1kachannel")));
+                } catch (android.content.ActivityNotFoundException e) {
+                    android.util.Log.i("LauncherYou", "no browser", e);
+                }
+            });
+            body.addView(new View(this), new LinearLayout.LayoutParams(1, ui.px(12)));
+        }
         ListView list = new ListView(this);
         list.setDivider(new ColorDrawable(0));
         list.setDividerHeight(ui.px(12));
@@ -176,7 +192,7 @@ public final class WidgetsActivity extends Activity {
             Row r = rows.get(n);
             picture(r, (ImageView) card.getChildAt(0));
             ((TextView) card.getChildAt(1)).setText(r.name);
-            ((TextView) card.getChildAt(2)).setText(r.app);
+            ((TextView) card.getChildAt(2)).setText(r.shy ? r.app + " · " + Str.s(R.string.shy) : r.app);
             return card;
         }
     };

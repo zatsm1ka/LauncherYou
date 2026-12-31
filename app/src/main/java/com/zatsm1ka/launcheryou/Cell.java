@@ -20,6 +20,13 @@ final class Cell extends View {
     private final float dp;
     private final boolean labels, menu;
     private final int size, plate, shape;
+    /** How far the plates of the home screen are turned now, degrees. */
+    static float turn;
+    private final boolean spins;
+    private Bitmap cutOf;
+    private android.graphics.BitmapShader cut;
+    private int rim;
+    private final android.graphics.Matrix way = new android.graphics.Matrix();
     private final Spring press;
     private final boolean turbo, dots;
     private int dot;
@@ -42,6 +49,7 @@ final class Cell extends View {
         dots = cfg.dots;
         if (dots) dot = Look.pal(c).primary;
         shape = cfg.shape;
+        spins = wall && cfg.spin > 0 && !cfg.turbo && Art.turns(cfg.shape) > 0;
         size = cfg.iconPx(c);
         text.setTextSize(cfg.text * dp);
         text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -105,6 +113,8 @@ final class Cell extends View {
                 small.set(x, y, x + s, y + s);
                 c.drawBitmap(one, null, small, paint);
             }
+        } else if (b != null && spins && turn != 0) {
+            turned(c, b, r);
         } else if (b != null) {
             c.drawBitmap(b, null, r, paint);
         } else {
@@ -125,6 +135,55 @@ final class Cell extends View {
             shown = TextUtils.ellipsize(label, text, w, TextUtils.TruncateAt.END).toString();
         }
         c.drawText(shown, getWidth() / 2f, r.bottom + 5 * dp + text.getTextSize() * .95f, text);
+    }
+
+    /** The plate turns, the sign on it stands still. */
+    private void turned(Canvas c, Bitmap b, RectF r) {
+        if (cutOf != b) {
+            cutOf = b;
+            cut = new android.graphics.BitmapShader(b, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+            rim = rim(b);
+        }
+        Bitmap m = Fly.mask(shape);
+        float k = r.width() / (m.getWidth() - 2);
+        way.setTranslate(-m.getWidth() / 2f, -m.getHeight() / 2f);
+        way.postScale(k, k);
+        way.postRotate(turn);
+        way.postTranslate(r.centerX(), r.centerY());
+        paint.setColor(rim);
+        c.drawBitmap(m, way, paint);
+        way.setScale(r.width() / b.getWidth(), r.height() / b.getHeight());
+        way.postTranslate(r.left, r.top);
+        cut.setLocalMatrix(way);
+        paint.setColor(0xFF000000);
+        paint.setShader(cut);
+        c.drawCircle(r.centerX(), r.centerY(), r.width() * Art.inner(shape), paint);
+        paint.setShader(null);
+    }
+
+    /** The color of the plate near its edge: the most usual one, or the middle of all. */
+    private int rim(Bitmap b) {
+        int n = b.getWidth(), best = 0, color = 0, all = 0;
+        long red = 0, green = 0, blue = 0;
+        int[] seen = new int[36];
+        for (int i = 0; i < seen.length; i++) {
+            double a = i * Math.PI * 2 / seen.length, q = n * (Art.inner(shape) - .03);
+            int p = b.getPixel((int) (n / 2f + Math.cos(a) * q), (int) (n / 2f + Math.sin(a) * q));
+            if (p >>> 24 < 200) continue;
+            seen[all++] = p;
+            red += p >> 16 & 255;
+            green += p >> 8 & 255;
+            blue += p & 255;
+        }
+        if (all == 0) return plate;
+        for (int i = 0; i < all; i++) {
+            int same = 0;
+            for (int j = 0; j < all; j++) if (seen[i] == seen[j]) same++;
+            if (same <= best) continue;
+            best = same;
+            color = seen[i];
+        }
+        return best > all / 3 ? color : 0xFF000000 | (int) (red / all) << 16 | (int) (green / all) << 8 | (int) (blue / all);
     }
 
     @Override

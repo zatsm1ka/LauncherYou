@@ -74,6 +74,11 @@ public final class FixActivity extends Activity {
             now.setImageBitmap(picture(fix));
             hop();
         });
+        ui.toggle(c, Str.s(R.string.detail), Str.s(R.string.detail2), fix.detail, n -> {
+            fix.detail = n == 1;
+            now.setImageBitmap(picture(fix));
+            hop();
+        });
         bar(c, Str.s(R.string.picture_size), fix.scale, 50, 150, "%", n -> fix.scale = n);
         bar(c, Str.s(R.string.higher), fix.up, -20, 20, "", n -> fix.up = n);
 

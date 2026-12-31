@@ -27,7 +27,7 @@ import java.util.List;
 
 /** Settings of the launcher: the main list, icons and grid with a live picture of the result. */
 public final class SettingsActivity extends Activity {
-    private static final int MAIN = 0, ICONS = 1, GRID = 2, GESTURES = 3, ABOUT = 4;
+    private static final int MAIN = 0, ICONS = 1, GRID = 2, GESTURES = 3, ABOUT = 4, SWIPES = 5, CHARGE = 6, SOUND = 1;
 
     private SharedPreferences prefs;
     private Ui ui;
@@ -57,7 +57,7 @@ public final class SettingsActivity extends Activity {
         b.putInt("page", page);
     }
 
-    private String state() { return Look.hash(this) + " " + ours() + LockService.ready() + Dots.allowed(this) + prefs.getAll(); }
+    private String state() { return Look.hash(this) + " " + ours() + LockService.ready() + SwipeService.ready() + Dots.allowed(this) + prefs.getAll(); }
 
     @Override
     protected void onResume() {
@@ -78,12 +78,12 @@ public final class SettingsActivity extends Activity {
             super.onBackPressed();
             return;
         }
-        page = MAIN;
-        show(mainY, -1, false);
+        page = page == SWIPES ? GESTURES : MAIN;
+        show(page == MAIN ? mainY : 0, -1, false);
     }
 
     private void go(int to) {
-        mainY = scroll.getScrollY();
+        if (page == MAIN) mainY = scroll.getScrollY();
         page = to;
         show(0, 1, true);
     }
@@ -106,6 +106,8 @@ public final class SettingsActivity extends Activity {
         else if (page == GRID) grid(body, c);
         else if (page == GESTURES) gestures(body, c);
         else if (page == ABOUT) about(body);
+        else if (page == SWIPES) swipes(body, c);
+        else if (page == CHARGE) charge(body, c);
         else main(body, c);
         final View before = screen, now = outer[0];
         screen = now;
@@ -155,6 +157,7 @@ public final class SettingsActivity extends Activity {
         ui.link(card, Str.s(R.string.icons), Str.s(R.string.icons2), () -> go(ICONS));
         ui.link(card, Str.s(R.string.grid), Str.s(R.string.grid2), () -> go(GRID));
         ui.link(card, Str.s(R.string.gestures), Str.s(R.string.gestures2), () -> go(GESTURES));
+        ui.link(card, Str.s(R.string.charge), Str.s(R.string.charge2), () -> go(CHARGE));
         ui.link(card, Str.s(R.string.smart), Str.s(R.string.smart2), () -> open(new Intent(this, GroupsActivity.class)));
 
         card = ui.card(body);
@@ -170,6 +173,10 @@ public final class SettingsActivity extends Activity {
         card.addView(ways);
         ways(card, c);
         ui.hint(card, Str.s(c.turbo ? R.string.opening_turbo : R.string.opening2));
+        bar(card, Str.s(R.string.open_pace), "openPace", Math.round(c.openPace * 100), 40, 200, "%");
+        bar(card, Str.s(R.string.close_pace), "closePace", Math.round(c.closePace * 100), 40, 200, "%");
+        float best = HomeActivity.best(this);
+        if (best > 0) ui.toggle(card, Str.s(R.string.fastest) + Math.round(best) + Str.s(R.string.hertz), Str.s(R.string.fastest2), c.fastest, n -> yes("fastest", n));
 
         turbo(body, c);
 
@@ -254,9 +261,110 @@ public final class SettingsActivity extends Activity {
         ui.toggle(card, Str.s(R.string.icon_up), Str.s(R.string.icon_up2), c.iconUp == 1, n -> num("iconUp", n));
         ui.hint(card, Str.s(R.string.up_off));
         card = ui.card(body);
+        ui.link(card, Str.s(R.string.swipes), Str.s(SwipeService.ready() ? R.string.swipes_on : R.string.swipes2), () -> go(SWIPES));
         ui.link(card, Str.s(R.string.nav), Str.s(R.string.nav2), () -> {
             if (!tried(new Intent("com.android.settings.GESTURE_NAVIGATION_SETTINGS"))) open(new Intent(Settings.ACTION_SETTINGS));
         });
+    }
+
+    /** Swipes of our own for phones that leave only buttons to other launchers. */
+    private void swipes(LinearLayout body, Cfg c) {
+        ui.head(body, Str.s(R.string.swipes));
+        LinearLayout card = ui.card(body);
+        ui.text(card, Str.s(R.string.swipes_what));
+        if (SwipeService.ready()) {
+            space(card);
+            ui.toggle(card, Str.s(R.string.edge_back), Str.s(R.string.edge_back2), c.edgeBack, n -> yes("edgeBack", n));
+            ui.toggle(card, Str.s(R.string.edge_home), Str.s(R.string.edge_home2), c.edgeHome, n -> yes("edgeHome", n));
+            bar(card, Str.s(R.string.edge_size), "edgeSize", c.edgeSize, 10, 36, " dp");
+            ui.hint(card, Str.s(R.string.edge_size2));
+        } else {
+            ui.hint(card, Str.s(R.string.swipes_how));
+            card.addView(ui.button(Str.s(R.string.turn_on), true, v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), Ui.gap(ui.px(14)));
+            if (Build.VERSION.SDK_INT >= 33) {
+                ui.hint(card, Str.s(R.string.swipes_locked));
+                card.addView(ui.button(Str.s(R.string.app_page), false, v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null)))), Ui.gap(ui.px(12)));
+            }
+        }
+        // the buttons can be put away only from a computer
+        String maker = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(java.util.Locale.ROOT);
+        final boolean mi = maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco");
+        card = ui.card(body);
+        ui.section(card, Str.s(R.string.buttons_off));
+        ui.text(card, Str.s(R.string.buttons_off2));
+        command(card, Str.s(R.string.buttons_hide), mi ? "adb shell settings put global force_fsg_nav_bar 1" : "adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural");
+        command(card, Str.s(R.string.buttons_show), mi ? "adb shell settings put global force_fsg_nav_bar 0" : "adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural");
+        ui.hint(card, Str.s(R.string.buttons_warn));
+        if (maker.matches(".*(xiaomi|redmi|poco|tecno|infinix|itel).*")) {
+            card = ui.card(body);
+            ui.section(card, Str.s(R.string.alive));
+            ui.text(card, Str.s(R.string.alive2));
+            card.addView(ui.button(Str.s(R.string.app_page), false, v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null)))), Ui.gap(ui.px(12)));
+        }
+    }
+
+    private void command(LinearLayout to, String name, String line) {
+        ui.link(to, name, line, () -> {
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("LauncherYou", line));
+            Toast.makeText(this, Str.s(R.string.command_copied), Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void charge(LinearLayout body, Cfg c) {
+        ui.head(body, Str.s(R.string.charge));
+        LinearLayout card = ui.card(body);
+        ui.toggle(card, Str.s(R.string.charge_line), Str.s(R.string.charge_line2), c.charge, n -> yes("charge", n));
+        ui.chips(card, new String[]{Str.s(R.string.line_even), Str.s(R.string.line_wave)}, c.chargeLine, n -> num("chargeLine", n));
+        space(card);
+        ui.chips(card, new String[]{Str.s(R.string.color_launcher), Str.s(R.string.color_green), Str.s(R.string.color_rainbow)}, c.chargeColor, n -> num("chargeColor", n));
+        bar(card, Str.s(R.string.line_wide), "chargeWide", c.chargeWide, 2, 16, " dp");
+        card.addView(ui.button(Str.s(R.string.try_it), true, v -> ChargeView.show(host, Charge.level(this))), Ui.gap(ui.px(8)));
+        if (c.turbo) ui.hint(card, Str.s(R.string.opening_turbo));
+
+        card = ui.card(body);
+        ui.toggle(card, Str.s(R.string.charge_sound), Str.s(R.string.charge_sound2), c.chargeSound, n -> yes("chargeSound", n));
+        String own = Cfg.state(this).getString("chargeName", "");
+        ui.link(card, Str.s(R.string.own_sound), own.isEmpty() ? Str.s(R.string.own_sound2) : own, () -> {
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), SOUND);
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(this, Str.s(R.string.not_here), Toast.LENGTH_LONG).show();
+            }
+        });
+        LinearLayout two = ui.row();
+        two.addView(ui.button(Str.s(R.string.listen), !own.isEmpty() || c.chargeSound, v -> Charge.sound(this)), new LinearLayout.LayoutParams(0, -2, 1));
+        if (!own.isEmpty()) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.leftMargin = ui.px(8);
+            two.addView(ui.button(Str.s(R.string.usual_sound), false, v -> {
+                Cfg.state(this).edit().remove("chargeFile").remove("chargeName").apply();
+                again();
+            }), lp);
+        }
+        card.addView(two, Ui.gap(ui.px(10)));
+        ui.hint(body, Str.s(R.string.charge_where)).setTextColor(ui.onPage());
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        android.net.Uri file = code == SOUND && result == RESULT_OK && data != null ? data.getData() : null;
+        if (file == null) return;
+        String name = "";
+        try {
+            getContentResolver().takePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException e) {
+            android.util.Log.i("LauncherYou", "sound", e);
+        }
+        try (android.database.Cursor q = getContentResolver().query(file, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (q != null && q.moveToFirst() && !q.isNull(0)) name = q.getString(0);
+        } catch (RuntimeException e) {
+            android.util.Log.i("LauncherYou", "sound", e);
+        }
+        Cfg.state(this).edit().putString("chargeFile", file.toString()).putString("chargeName", name.isEmpty() ? Str.s(R.string.own_sound) : name).apply();
+        prefs.edit().putBoolean("chargeSound", true).apply();
+        again();
+        Charge.sound(this);
     }
 
     /** One gesture: the line shows what it does now, a touch opens the list. */
@@ -365,13 +473,19 @@ public final class SettingsActivity extends Activity {
         }
 
         card = ui.card(body);
-        bar(card, Str.s(R.string.icon_size), "icon", c.icon, 60, 130, "%");
+        ui.toggle(card, Str.s(R.string.detail), Str.s(R.string.detail2), c.detail, n -> yes("detail", n));
+        bar(card, Str.s(R.string.icon_size), "icon", c.icon, 60, most(130, 160), "%");
         ui.toggle(card, Str.s(R.string.labels), null, c.labels, n -> yes("labels", n));
-        bar(card, Str.s(R.string.label_size), "text", c.text, 10, 17, "");
+        bar(card, Str.s(R.string.label_size), "text", c.text, 10, most(17, 20), "");
 
         card = ui.card(body);
         ui.section(card, Str.s(R.string.shape));
         shapes(card, c.shape);
+        TextView turns = ui.text(Str.s(R.string.spin), 16.5f, ui.p.text, false);
+        turns.setPadding(0, ui.px(14), 0, ui.px(8));
+        card.addView(turns);
+        ui.chips(card, new String[]{Str.s(R.string.spin_no), Str.s(R.string.spin_some), Str.s(R.string.spin_yes)}, c.spin, n -> num("spin", n));
+        ui.hint(card, Str.s(R.string.spin2));
 
         card = ui.card(body);
         ui.link(card, Str.s(R.string.pack), pack(c), this::packs);
@@ -554,19 +668,23 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout card = ui.card(body);
         if (menu) {
-            step(card, Str.s(R.string.columns), "drawerCols", c.drawerCols, 3, 7);
+            step(card, Str.s(R.string.columns), "drawerCols", c.drawerCols, 3, most(7, Cfg.MOST));
         } else {
-            step(card, Str.s(R.string.columns), "cols", c.cols, 3, 7);
+            step(card, Str.s(R.string.columns), "cols", c.cols, 3, most(7, Cfg.MOST));
             step(card, Str.s(R.string.rows), "rows", c.rows, 4, 9);
-            step(card, Str.s(R.string.dock_icons), "dock", c.dock, 3, 7);
+            step(card, Str.s(R.string.dock_icons), "dock", c.dock, 3, most(7, Cfg.MOST));
         }
         bar(card, Str.s(R.string.edge), "side", c.side, 0, 40, " dp");
         if (menu) return;
+        bar(card, Str.s(R.string.dock_up), "dockUp", c.dockUp, 0, 80, " dp");
         card = ui.card(body);
         ui.toggle(card, Str.s(R.string.dock_card), null, c.card, n -> yes("card", n));
         ui.toggle(card, Str.s(R.string.fix_screen), Str.s(R.string.fix_screen2), c.fixed, n -> yes("fixed", n));
         ui.toggle(card, Str.s(R.string.half), Str.s(R.string.half2), c.half, n -> yes("half", n));
     }
+
+    /** Tablets have room for more. */
+    private int most(int phone, int tablet) { return Cfg.wide(this) ? tablet : phone; }
 
     private LinearLayout.LayoutParams height(int dp) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ui.px(dp));
@@ -638,7 +756,7 @@ public final class SettingsActivity extends Activity {
 
         private void four(Canvas canvas) {
             clipWall(canvas, new RectF(0, 0, getWidth(), getHeight()), ui.px(28));
-            String now = c.shape + " " + c.look + " " + c.hue;
+            String now = c.shape + " " + c.look + " " + c.hue + c.detail;
             if (!now.equals(made)) {
                 made = now;
                 ready.clear();
@@ -682,7 +800,7 @@ public final class SettingsActivity extends Activity {
                 for (float y = y0 + ui.px(44); y + uh < y0 + h - ui.px(6); y += uh) for (int i = 0; i < c.drawerCols; i++) canvas.drawCircle(x0 + side + uw * (i + .5f), y + uh / 2, Math.min(s, uh * .8f) / 2, paint);
                 return;
             }
-            float low = ui.px(38), top = y0 + ui.px(12), uw = (w - 2 * side) / c.cols, uh = (h - ui.px(24) - low) / c.rows, g = ui.px(3);
+            float up = c.dockUp * w / 390f, low = ui.px(38), top = y0 + ui.px(12), uw = (w - 2 * side) / c.cols, uh = (h - ui.px(24) - low - up) / c.rows, g = ui.px(3);
             // two widgets in three rows: one and a half each, or one and two
             float first = c.half ? 1.5f : 1;
             block(canvas, new RectF(x0 + side + g, top + g, x0 + w - side - g, top + uh * first - g), false, "17:45", Math.min(ui.px(18), uh * .6f));
@@ -690,7 +808,7 @@ public final class SettingsActivity extends Activity {
             float s = Math.min(uw, uh) * .74f * Math.min(1.25f, c.icon / 100f) * k;
             paint.setColor(ui.p.card);
             for (int r = 3; r < c.rows; r++) for (int i = 0; i < c.cols; i++) canvas.drawCircle(x0 + side + uw * (i + .5f), top + uh * (r + .5f), s / 2, paint);
-            float dy = y0 + h - ui.px(8) - low;
+            float dy = y0 + h - ui.px(8) - low - up;
             if (c.card) canvas.drawRoundRect(x0 + ui.px(8), dy, x0 + w - ui.px(8), dy + low - ui.px(4), ui.px(14), ui.px(14), paint);
             float dw = (w - ui.px(24)) / c.dock, ds = Math.min(dw * .76f, ui.px(24)) * k;
             for (int i = 0; i < c.dock; i++) {

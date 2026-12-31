@@ -17,6 +17,10 @@ on:
         description: 'Проверить только открытие и закрытие приложений'
         type: boolean
         default: false
+      fresh:
+        description: 'Проверить только новое в 1.1'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -114,6 +118,7 @@ jobs:
         env:
           QUICK: ${{ inputs.quick }}
           MOVES: ${{ inputs.moves }}
+          FRESH: ${{ inputs.fresh }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64

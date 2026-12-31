@@ -35,7 +35,7 @@ final class Picture {
         int n = size * 2;
         Bitmap one;
         if (kind != Fix.OWN) {
-            one = colored(d, n, new Fix(), plate, glyph, 1, true);
+            one = colored(d, n, fix.detail ? new Fix().detailed() : new Fix(), plate, glyph, 1, true);
         } else {
             one = blank(n);
             if (d instanceof AdaptiveIconDrawable) {
@@ -159,7 +159,7 @@ final class Picture {
         if (!bare) c.drawColor(plate);
         Drawable mono = null;
         if (d instanceof AdaptiveIconDrawable && Build.VERSION.SDK_INT >= 33) mono = ((AdaptiveIconDrawable) d).getMonochrome();
-        if (mono != null) {
+        if (mono != null && !fix.detail && !empty(mono)) {
             mono = mono.mutate();
             mono.setTint(glyph);
             layer(c, mono, size, room * fix.scale / 100f, fix.up);
@@ -184,7 +184,7 @@ final class Picture {
         full.recycle();
         front.recycle();
         for (int i = 0; i < mine.length; i++) mine[i] >>>= 24;
-        boolean[] sign = Mono.sign(px, mine, n, layer);
+        boolean[] sign = fix.detail ? null : Mono.sign(px, mine, n, layer);
         if (sign == null) {
             // nothing to cut out: the whole picture in the two colors, so it can still be recognized
             boolean dark = Tone.lch(plate)[0] < 50;
@@ -195,7 +195,8 @@ final class Picture {
                 px[i] = Ui.blend(dark ? plate : glyph, dark ? glyph : plate, t) & 0xFFFFFF | mine[i] << 24;
             }
             Bitmap g = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
-            c.drawBitmap(g, null, new android.graphics.Rect(0, 0, size, size), new Paint(Paint.FILTER_BITMAP_FLAG));
+            float half = size * fix.scale / 200f, mid = size / 2f - fix.up * size / 100f;
+            c.drawBitmap(g, null, new android.graphics.RectF(size / 2f - half, mid - half, size / 2f + half, mid + half), new Paint(Paint.FILTER_BITMAP_FLAG));
             g.recycle();
             return b;
         }
@@ -211,6 +212,18 @@ final class Picture {
         c.drawBitmap(g, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
         g.recycle();
         return b;
+    }
+
+    /** Some apps give a plain disc or a full square as their one-color sign. */
+    private static boolean empty(Drawable mono) {
+        int n = 96;
+        Bitmap b = blank(n);
+        layer(new Canvas(b), mono, n, 1, 0);
+        int[] px = pixels(b);
+        b.recycle();
+        boolean[] v = new boolean[n * n];
+        for (int i = 0; i < px.length; i++) v[i] = px[i] >>> 24 > 110;
+        return Mono.blank(v, n);
     }
 
     private static int light(int c) { return ((c >> 16 & 255) * 30 + (c >> 8 & 255) * 59 + (c & 255) * 11) / 100; }

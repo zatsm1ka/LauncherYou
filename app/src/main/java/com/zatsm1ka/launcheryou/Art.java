@@ -21,6 +21,7 @@ final class Art {
     static final String HOME = "M160-180v-390q0-14.25 6.38-27 6.37-12.75 17.62-21l260-195q15.68-12 35.84-12Q500-825 516-813l260 195q11.25 8.25 17.63 21 6.37 12.75 6.37 27v390q0 24.75-17.62 42.37Q764.75-120 740-120H590q-12.75 0-21.37-8.63Q560-137.25 560-150v-220q0-12.75-8.62-21.38Q542.75-400 530-400H430q-12.75 0-21.37 8.62Q400-382.75 400-370v220q0 12.75-8.62 21.37Q382.75-120 370-120H220q-24.75 0-42.37-17.63Q160-155.25 160-180Z";
     static final String RESIZE = "M450-198v-159q0-13 8.5-21.5T480-387q13 0 21.5 8.5T510-357v159l67-67q9-9 22-9t22 9q9 9 9 22t-9 22L501-101q-5 5-10 7t-11 2q-6 0-11-2t-10-7L339-221q-9-9-9-22t9-22q9-9 22-9t22 9l67 67ZM198-450l62 62q9 9 9 22t-9 22q-9 9-22 9t-22-9L101-459q-5-5-7-10t-2-11q0-6 2-11t7-10l116-116q9-9 22-9t22 9q9 9 9 22t-9 22l-63 63h159q13 0 21.5 8.5T387-480q0 13-8.5 21.5T357-450H198Zm564 0H604q-13 0-21.5-8.5T574-480q0-13 8.5-21.5T604-510h158l-62-62q-9-9-9-22t9-22q9-9 22-9t22 9l115 115q5 5 7 10t2 11q0 6-2 11t-7 10L744-344q-9 9-22 9t-22-9q-9-9-9-22t9-22l62-62ZM450-762l-62 62q-9 9-22 9t-22-9q-9-9-9-22t9-22l115-115q5-5 10-7t11-2q6 0 11 2t10 7l115 115q9 9 9 22t-9 22q-9 9-22 9t-22-9l-62-62v158q0 13-8.5 21.5T480-574q-13 0-21.5-8.5T450-604v-158Z";
     static final String GO = "M530-481 353-658q-9-9-8.5-21t9.5-21q9-9 21.5-9t21.5 9l198 198q5 5 7 10t2 11q0 6-2 11t-7 10L396-261q-9 9-21 8.5t-21-9.5q-9-9-9-21.5t9-21.5l176-176Z";
+    static final String BOLT = "M420-360H260l300-520-40 320h180L380-80l40-280Z";
     static final String BACK = "m274-450 227 227q9 9 9 21t-9 21q-9 9-21 9t-21-9L181-459q-5-5-7-10t-2-11q0-6 2-11t7-10l278-278q9-9 21-9t21 9q9 9 9 21t-9 21L274-510h496q13 0 21.5 8.5T800-480q0 13-8.5 21.5T770-450H274Z";
 
     private static final HashMap<String, Path> PATHS = new HashMap<>();
@@ -56,6 +57,21 @@ final class Art {
         PLATES.put(key, q = make(shape, size));
         return q;
     }
+
+    /** Degrees after which a turned plate looks the same again; 0 for those where turning makes no sense. */
+    static int turns(int shape) {
+        switch (shape) {
+            case CIRCLE: case NONE: return 0;
+            case COOKIE: return 40;
+            case FLOWER: case HEXAGON: return 60;
+            case LEAF: return 180;
+            case DROP: case ARCH: return 360;
+            default: return 90;
+        }
+    }
+
+    /** The largest circle that stays inside of the plate however it is turned, as a part of its side. */
+    static float inner(int shape) { return shape == FLOWER || shape == CLOVER ? .392f : shape == DIAMOND ? .41f : shape == COOKIE ? .43f : shape == HEXAGON ? .46f : .49f; }
 
     /** Four corners can hold small icons. */
     static int roomy(int shape) { return shape == COOKIE || shape == FLOWER || shape == DIAMOND || shape == NONE ? SQUARE : shape; }

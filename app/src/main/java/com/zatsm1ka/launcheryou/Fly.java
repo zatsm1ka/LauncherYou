@@ -142,7 +142,7 @@ final class Fly {
     private static int masked = -1;
 
     /** A shape as a ready picture: a big path with hollows is slow to draw in every frame, a picture is not. */
-    private static synchronized Bitmap mask(int shape) {
+    static synchronized Bitmap mask(int shape) {
         if (masked == shape) return mask;
         mask = Bitmap.createBitmap(512, 512, Bitmap.Config.ALPHA_8);
         // one empty line around keeps the edge smooth when it turns

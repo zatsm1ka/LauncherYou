@@ -68,6 +68,36 @@ b = io.BytesIO(); Image.open('k.png').convert('RGB').save(b, 'JPEG', quality=70)
 for n in range(0, len(s), 3000): print('SHOT', sys.argv[1], s[n:n + 3000])
 PY
 }
+if [ "$FRESH" = "true" ]; then
+  which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+  many() { $A shell uiautomator dump /sdcard/u.xml >/dev/null; $A exec-out cat /sdcard/u.xml | grep -oE "content-desc=\"$1\"" | wc -l; }
+  front() { $A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity' | grep -oE '[a-z0-9.]+/[A-Za-z0-9._]+'; }
+  # иконка с экрана в нижний ряд и обратно: всегда одна
+  XY=$(where "Settings"); $A shell input draganddrop $XY $((W * 88 / 100)) $((H * 93 / 100)) 1500; sleep 3; echo "в док: Settings $(many Settings), было $XY, стало $(where Settings)"; shot n1
+  XY=$(where "Settings"); $A shell input draganddrop $XY $((W * 40 / 100)) $((H * 45 / 100)) 1500; sleep 3; echo "из дока: Settings $(many Settings), теперь $(where Settings)"; shot n2
+  # системное приложение удалить нельзя
+  XY=$(where "Settings"); $A shell input swipe $XY $XY 900; sleep 2; echo "меню Settings, «удалить»: [$(where "Uninstall.*")]"; shot n3; $A shell input keyevent 4; sleep 2
+  # отступ дока, форма, кружение
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Icons"; sleep 2; press "Theme"; sleep 1; find "Cookie"; press "Cookie"; sleep 1; find "Always"; press "Always"; sleep 1; shot n4; find "Detailed sign.*"; $A shell input keyevent 4; sleep 2
+  top; press "Grid"; sleep 2; find "Room under the dock"; XY=$(where "Room under the dock"); echo "отступ: $XY"; [ -n "$XY" ] && $A shell input tap $((W / 2)) $((${XY#* } + H * 5 / 100)); sleep 1; shot n5; $A shell input keyevent 3; sleep 6; film vspin "sleep 1.5"; shot n6
+  # зарядка
+  $A shell dumpsys battery unplug; sleep 5; film vcharge "dumpsys battery set level 64; dumpsys battery set ac 1"; $A shell dumpsys battery reset; sleep 2
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; press "Charging"; sleep 3; shot n7; press "Rainbow"; sleep 1; press "Listen"; sleep 2; press "Show"; sleep 1.5; shot n8; $A shell input keyevent 4; sleep 2
+  top; find "Gestures"; press "Gestures"; sleep 2; press "Swipes instead of buttons"; sleep 2; shot n9; sw 50 80 50 25 500 1; shot n10
+  # свои свайпы
+  $A shell settings put secure enabled_accessibility_services $P/$P.SwipeService; $A shell settings put secure accessibility_enabled 1; sleep 4
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; shot n11; echo "перед «назад»: $(front)"; $A shell "input swipe 4 $((H * 60 / 100)) $((W * 35 / 100)) $((H * 60 / 100)) 300 & sleep 0.2; screencap -p /sdcard/s1.png; wait"; take() { $A exec-out cat /sdcard/$1.png > s.png; shot2 $1; }; take s1; sleep 2; shot n12
+  $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 4; echo "перед «домой»: $(front)"; NB=$($A shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); Y=$((H * 938 / 1000)); $A shell "input swipe $((W / 2)) $Y $((W / 2)) $((H * 60 / 100)) 300 & sleep 0.2; screencap -p /sdcard/s2.png; wait"; take s2; sleep 3; echo "после «домой»: $(front)"; shot n13
+  $A shell input tap $(where "Settings"); sleep 4; $A shell "input motionevent DOWN $((W / 2)) $Y; input motionevent MOVE $((W / 2)) $((H * 85 / 100)); input motionevent MOVE $((W / 2)) $((H * 75 / 100)); sleep 1; input motionevent UP $((W / 2)) $((H * 75 / 100))"; sleep 3; echo "после «недавних»: $(front)"; shot n14; $A shell input keyevent 3; sleep 4
+  $A shell dumpsys battery unplug; $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 5; $A shell "dumpsys battery set ac 1; sleep 1.6; screencap -p /sdcard/s3.png"; take s3; $A shell dumpsys battery reset; sleep 3
+  $A shell settings put secure enabled_accessibility_services "''"; $A shell input keyevent 3; sleep 3
+  # планшет
+  $A shell am force-stop $P; $A shell pm clear $P >/dev/null; $A shell wm size 1600x2560; $A shell wm density 320; sleep 4; $A shell input keyevent 3; sleep 6; for n in 1 2 3 4; do press "Next|Skip|Start"; sleep 2; done; $A shell input keyevent 3; sleep 5; shot t1
+  $A shell input swipe 800 1800 800 600 250; sleep 3; shot t2; $A shell input keyevent 3; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 4; shot t3
+  $A shell input keyevent 3; sleep 2; $A shell settings put system accelerometer_rotation 0; $A shell settings put system user_rotation 1; sleep 5; shot t4; $A shell input swipe 1280 1300 1280 400 250; sleep 3; shot t5
+  $A shell settings put system user_rotation 0; $A shell wm size reset; $A shell wm density reset; sleep 3
+  finish 0
+fi
 if [ "$MOVES" = "true" ]; then
   which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
   # всё в 8 раз медленнее: эмулятор успевает нарисовать каждый кадр

@@ -33,6 +33,7 @@ final class HomeView extends FrameLayout {
     private final List<PageView> pages = new ArrayList<>();
     private PageView dock;
     private final Over over;
+    private final Stage stage;
     private final int slop, fling, name;
     private int top, bottom;
 
@@ -87,6 +88,8 @@ final class HomeView extends FrameLayout {
         pager.setClipChildren(false);
         drawer = new DrawerView(a, ui, cfg);
         over = new Over();
+        stage = new Stage();
+        spins = cfg.spin > 0 && !cfg.turbo && Art.turns(cfg.shape) > 0;
         drawer.setVisibility(INVISIBLE);
         // pages stop without a bounce, the sheet too: as in Launcher3
         paging = new Spring(cfg.swing(), 1, 0, this::move);
@@ -94,6 +97,7 @@ final class HomeView extends FrameLayout {
         shuffle = cfg.spring(0, this::shuffled);
         zoom = new Spring(.46f, .62f, 1, k -> depth());
         lift = new Spring(.3f, .6f, 1, k -> over.invalidate());
+        slow = Cfg.state(a).getInt("slow", 0);
     }
 
     /** Fades without an extra picture in memory: nothing overlaps inside. */
@@ -144,6 +148,8 @@ final class HomeView extends FrameLayout {
             View v = had.get(i);
             // names are drawn on the pages only, so an icon that came to the dock or left it is made again
             if (v == null || !(v instanceof Cell) && !i.widget || v instanceof Cell && ((Cell) v).dock != (p == dock)) {
+                // the old view goes away first: left on its page it would show the same icon a second time
+                if (v != null && v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
                 v = view(i);
             } else {
                 v.setTranslationX(0);
@@ -188,17 +194,20 @@ final class HomeView extends FrameLayout {
             addView(drawer, new LayoutParams(-1, -1));
             // above the drawer: an icon taken from it stays visible while the sheet goes down
             addView(over, new LayoutParams(-1, -1));
+            // always there and always on top: adding a view for every start would lay out the whole screen in the first frame
+            stage.setTranslationZ(px(40));
+            addView(stage, new LayoutParams(-1, -1));
             drawer.fill();
         }
         int h = dockHeight(), dots = px(22);
         LayoutParams lp = new LayoutParams(-1, -1);
-        lp.setMargins(0, top + px(6), 0, bottom + h + dots + (cfg.card ? px(8) : 0));
+        lp.setMargins(0, top + px(6), 0, bottom + px(cfg.dockUp) + h + dots + (cfg.card ? px(8) : 0));
         pager.setLayoutParams(lp);
         if (dock != null) removeView(dock);
         dock = new PageView(a, Item.DOCK, grid, px(cfg.card ? 22 : cfg.side), px(5));
         if (cfg.card) dock.card(Art.fade(ui.p.card, 225), px(12), px(32));
         LayoutParams d = new LayoutParams(-1, h, android.view.Gravity.BOTTOM);
-        d.bottomMargin = bottom + (cfg.card ? px(8) : 0);
+        d.bottomMargin = bottom + px(cfg.dockUp) + (cfg.card ? px(8) : 0);
         addView(dock, 1, d);
         for (int i = 0; i < n; i++) addPage();
     }
@@ -394,7 +403,7 @@ final class HomeView extends FrameLayout {
     /** The screen gets out of focus behind the app. Only where the phone itself can afford blur. */
     private void soften(float v) {
         int step = Math.round(Math.max(0, Math.min(1, v)) * 6);
-        if (step == soft || !a.blurs()) return;
+        if (step == soft || step > 0 && (slow > 2 || !a.blurs())) return;
         soft = step;
         if (android.os.Build.VERSION.SDK_INT >= 31) for (View x : new View[]{pager, dock}) {
             if (x != null) x.setRenderEffect(step == 0 ? null : android.graphics.RenderEffect.createBlurEffect(step * 2 * ui.dp, step * 2 * ui.dp, android.graphics.Shader.TileMode.DECAL));
@@ -406,7 +415,7 @@ final class HomeView extends FrameLayout {
         zoom.stop();
         zoom.value = FAR;
         back = true;
-        zoom.tune(cfg.motion == 2 ? .30f : .444f, cfg.motion == 0 ? 1 : .70f);
+        zoom.tune((cfg.motion == 2 ? .30f : .444f) / cfg.closePace, cfg.motion == 0 ? 1 : .70f);
         depth();
         zoom.to(1, 0, () -> back = false);
     }
@@ -734,7 +743,8 @@ final class HomeView extends FrameLayout {
         for (Flight f : flights) if (f.key.equals(app.key) && f.cell == from && !f.covered) {
             // it has not landed yet and is called again
             flight = f;
-            f.bringToFront();
+            flights.remove(f);
+            flights.add(f);
             f.open();
             return;
         }
@@ -743,28 +753,41 @@ final class HomeView extends FrameLayout {
     }
 
     /** Never takes touches: the icons under it answer at once, also in the middle of the movement. */
-    private final class Flight extends View {
+    private final class Stage extends View {
+        Stage() { super(a); }
+
+        @Override
+        protected void onDraw(Canvas c) { for (int i = 0; i < flights.size(); i++) flights.get(i).draw(c); }
+    }
+
+    /** How often the blur was too much for this phone. */
+    private int slow;
+
+    private final class Flight {
         final String key;
         private final Fly fly;
         private final boolean menu;
         private final RectF to = new RectF(), now = new RectF();
         private Cell cell;
         private boolean lost, gone;
+        private final boolean soften = slow < 3 && a.blurs();
         boolean opening, covered;
-        final Spring spring = new Spring(.38f, 1, 0, v -> {
+        private long first, last;
+        private int frames;
+        final Spring spring = new Spring(.46f, 1, 0, v -> {
+            last = System.nanoTime();
+            if (frames++ == 0) first = last;
             depth();
-            invalidate();
+            stage.invalidate();
         });
 
         /** @param menu the icon stands in the menu: it does not step back with the screen */
         Flight(String key, Bitmap icon, App app, boolean menu) {
-            super(a);
             this.key = key;
             this.menu = menu;
             fly = new Fly(cfg.open, cfg.shape, icon, ui.p.card, ui.dp);
             if (app != null) fly.learn(a, app);
             flights.add(this);
-            HomeView.this.addView(this, new LayoutParams(-1, -1));
         }
 
         void start(View from) {
@@ -791,8 +814,9 @@ final class HomeView extends FrameLayout {
 
         void open() {
             opening = true;
-            spring.tune(cfg.motion == 0 ? .46f : cfg.motion == 1 ? .38f : .28f, 1);
-            spring.to(1, spring.speed());
+            float speed = spring.speed();
+            spring.tune(cfg.opening(), 1);
+            spring.to(1, speed);
         }
 
         /** The app lies above, nobody sees the movement any more. */
@@ -819,11 +843,12 @@ final class HomeView extends FrameLayout {
         void back(int wait) {
             opening = false;
             if (wait > 0) {
-                postDelayed(() -> { if (!gone && !opening) back(0); }, wait);
+                HomeView.this.postDelayed(() -> { if (!gone && !opening) back(0); }, wait);
                 return;
             }
             float speed = spring.speed();
-            spring.tune(cfg.motion == 0 ? .50f : cfg.motion == 1 ? .43f : .30f, cfg.motion == 1 ? .80f : 1);
+            frames = 0;
+            spring.tune(cfg.closing(), cfg.motion == 1 ? .80f : 1);
             spring.to(0, speed, this::end);
         }
 
@@ -834,12 +859,17 @@ final class HomeView extends FrameLayout {
             if (cell != null) cell.setAlpha(1);
             flights.remove(this);
             if (flight == this) flight = null;
-            HomeView.this.removeView(this);
+            // nothing else runs on the way back: if even that is not smooth, the blur is given up
+            if (!opening && frames > 4 && soften && Spring.pace == 1) {
+                double each = (last - first) / 1e6 / (frames - 1);
+                slow = each > 25 ? slow + 1 : Math.max(0, slow - 1);
+                if (slow > 2) Cfg.state(a).edit().putInt("slow", slow).apply();
+            }
+            stage.invalidate();
             depth();
         }
 
-        @Override
-        protected void onDraw(Canvas c) {
+        void draw(Canvas c) {
             float v = Math.max(-.14f, Math.min(1, spring.value)), w = getWidth(), h = getHeight(), z = menu ? 1 : away(v);
             if (menu && v > 0) c.drawColor(Art.fade(ui.page(), Math.round(130 * v)));
             now.set(w / 2 + (to.left - w / 2) * z, h / 2 + (to.top - h / 2) * z, w / 2 + (to.right - w / 2) * z, h / 2 + (to.bottom - h / 2) * z);
@@ -853,7 +883,7 @@ final class HomeView extends FrameLayout {
         private final Bitmap icon;
         private final RectF from = new RectF(), to = new RectF(), now = new RectF(), at = new RectF();
         private boolean lost;
-        private final Spring spring = new Spring(cfg.motion == 2 ? .32f : .444f, cfg.motion == 0 ? 1 : .80f, 1, v -> invalidate());
+        private final Spring spring = new Spring((cfg.motion == 2 ? .32f : .444f) / cfg.closePace, cfg.motion == 0 ? 1 : .80f, 1, v -> invalidate());
         private final int body;
 
         Launch(Bitmap icon) {
@@ -962,6 +992,10 @@ final class HomeView extends FrameLayout {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 leave();
+                if (spins && cfg.spin == 1 && drawer.open == 0) {
+                    if (spinning) until = android.os.SystemClock.uptimeMillis() + 8000;
+                    else spin(true);
+                }
                 downX = e.getX();
                 downY = e.getY();
                 if (menu() == null && resize == null && (drawer.open == 0 || drawer.open == 1)) {
@@ -1091,6 +1125,49 @@ final class HomeView extends FrameLayout {
         dragY = downY;
         itemMenu(it, one, false, null);
         return true;
+    }
+
+    // --- Plates that turn around their signs
+
+    private final boolean spins;
+    private boolean spinning;
+    private long spun, until;
+    private final Runnable turner = this::turn;
+
+    /** @param on the screen is in front. For a while or always, as it is set */
+    void spin(boolean on) {
+        removeCallbacks(turner);
+        spinning = on && spins;
+        until = android.os.SystemClock.uptimeMillis() + 8000;
+        spun = 0;
+        if (spinning) postOnAnimation(turner);
+        else if (Cell.turn != 0) {
+            Cell.turn = 0;
+            dots();
+        }
+    }
+
+    private void turn() {
+        if (!spinning) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean seen = drawer.open < .4f && folder == null;
+        // half of the frames is enough for a slow turn; while something else moves the screen is one ready picture
+        if (now - spun >= 30 && seen && flights.isEmpty() && launch == null && !paging.running() && mode != PAGES && !zoom.running()) {
+            float step = spun == 0 ? 0 : Math.min(60, now - spun) * .022f, whole = Art.turns(cfg.shape);
+            spun = now;
+            float next = Cell.turn + step;
+            // it stops where the plate looks as if it had never moved
+            boolean over = cfg.spin == 1 && now > until && (int) (next / whole) != (int) (Cell.turn / whole);
+            Cell.turn = over ? 0 : next % 360;
+            for (PageView p : new PageView[]{dock, pages.isEmpty() ? null : pages.get(page())}) {
+                if (p != null) for (int i = 0; i < p.getChildCount(); i++) if (p.getChildAt(i) instanceof Cell) p.getChildAt(i).invalidate();
+            }
+            if (over) {
+                spinning = false;
+                return;
+            }
+        } else if (now - spun > 60) spun = now;
+        postOnAnimation(turner);
     }
 
     /** News of notifications: only the dots are drawn again. */
@@ -1225,7 +1302,8 @@ final class HomeView extends FrameLayout {
         if (one != null) {
             m.add(Art.TUNE, Str.s(R.string.edit_icon), () -> a.fix(one));
             m.add(Art.INFO, Str.s(R.string.about_app), () -> a.info(one));
-            m.add(Art.DELETE, Str.s(R.string.uninstall), () -> a.uninstall(one));
+            // parts of the phone itself are left alone
+            if (!a.system(one)) m.add(Art.DELETE, Str.s(R.string.uninstall), () -> a.uninstall(one));
         }
         m.show(this, dragX, dragY, top, bottom);
     }

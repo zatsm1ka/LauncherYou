@@ -48,6 +48,44 @@ public final class HomeActivity extends Activity implements Store.Listener {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        SwipeService.front(null);
+        if (home != null) home.spin(false);
+    }
+
+    /** Weak phones show 60 pictures a second to other apps than their own, also when the screen can do more. */
+    private void frames() {
+        android.view.WindowManager.LayoutParams p = getWindow().getAttributes();
+        float best = Cfg.load(this).fastest ? best(this) : 0;
+        if (p.preferredRefreshRate == best) return;
+        p.preferredRefreshRate = best;
+        getWindow().setAttributes(p);
+    }
+
+    /** @return 0 when the screen has only one rate */
+    static float best(Activity a) {
+        android.view.Display d = a.getWindowManager().getDefaultDisplay();
+        android.view.Display.Mode now = d.getMode();
+        float best = 0, least = 1000;
+        for (android.view.Display.Mode m : d.getSupportedModes()) {
+            if (m.getPhysicalWidth() != now.getPhysicalWidth() || m.getPhysicalHeight() != now.getPhysicalHeight()) continue;
+            best = Math.max(best, m.getRefreshRate());
+            least = Math.min(least, m.getRefreshRate());
+        }
+        return best - least < 5 ? 0 : best;
+    }
+
+    /** From a swipe at the lower edge, while this screen is in front. */
+    void up() {
+        if (home.drawer.open == 0) home.openDrawer(true);
+        else home.home();
+    }
+
+    /** The charger was put in. @return false when this screen is not in front */
+    static boolean charged(int level) {
+        HomeActivity a = alive.get();
+        if (a == null || !a.resumed || a.home == null) return false;
+        ChargeView.show(a.home, level);
+        return true;
     }
     private int blurred = -1;
     /** The screen that is alive now, for a picture of it in a preset. */
@@ -65,6 +103,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
         if (b != null) pending = b.getInt("pending", -1);
         store.listener = this;
         alive = new java.lang.ref.WeakReference<>(this);
+        // a tablet is held as one likes
+        if (!Cfg.wide(this)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         show();
     }
 
@@ -99,6 +139,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
             return in;
         });
         setContentView(home);
+        frames();
+        if (resumed) home.spin(true);
         // after the content: the theme is read there and would switch the strip under the buttons on again
         if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
         home.bars();
@@ -151,6 +193,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
         gesture = null;
         resumed = true;
         away = false;
+        SwipeService.front(this);
+        home.spin(true);
         lastLaunch = 0;
         shownAt = android.os.SystemClock.uptimeMillis();
         if (WelcomeActivity.waits(this)) startActivity(new Intent(this, WelcomeActivity.class));
@@ -268,7 +312,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         // while the last app is still leaving the system would show the next one without any movement
         long wait = Math.max(0, shownAt + (swiped ? 650 : turbo ? 0 : 260) - now);
         // the picture goes ahead: once the app is there the system stops the launcher, also in the middle of a movement
-        if (!turbo && !r.isEmpty() && cfg.open != Fly.WINDOW) wait = Math.max(wait, Math.round((cfg.motion == 0 ? 190 : cfg.motion == 1 ? 140 : 90) * Spring.pace));
+        if (!turbo && !r.isEmpty() && cfg.open != Fly.WINDOW) wait = Math.max(wait, Math.round(460 * cfg.opening() * Spring.pace));
         forget();
         if (wait == 0) go(app, r, turbo);
         else {
@@ -420,6 +464,17 @@ public final class HomeActivity extends Activity implements Store.Listener {
         } catch (RuntimeException e) {
             Log.i("LauncherYou", "shortcuts " + app.key, e);
         }
+    }
+
+    /** Came with the phone: without root it can not really be removed, and the phone may need it. */
+    boolean system(App app) {
+        try {
+            for (android.content.pm.LauncherActivityInfo i : ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).getActivityList(app.name.getPackageName(), app.user))
+                if ((i.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) return true;
+        } catch (RuntimeException e) {
+            Log.i("LauncherYou", "system " + app.key, e);
+        }
+        return false;
     }
 
     void uninstall(App app) {

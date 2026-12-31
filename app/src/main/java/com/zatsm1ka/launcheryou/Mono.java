@@ -64,13 +64,133 @@ final class Mono {
                 cut = o != id[i] && deep[o] % 2 == 1;
             }
             out[i] = !cut;
-            if (!cut) seen++;
         }
+        engrave(p, id, deep, n, count, out);
+        for (boolean x : out) if (x) seen++;
+        // a bare disc says nothing: the picture itself is better
+        if ((layer || plate) && blank(out, n)) return faint(p, mine, n, layer);
         // almost everything is "sign": then it is a plate whose drawing was not noticed
         int body = 0;
         for (int v : mine) if (v >= 128) body++;
         if (seen > all / 150 && seen < .95 * body) return out;
         return faint(p, mine, n, layer);
+    }
+
+    /** One solid disc or square without any drawing in it. */
+    static boolean blank(boolean[] v, int n) {
+        int l = n, t = n, r = -1, b = -1, area = 0;
+        for (int i = 0; i < v.length; i++) {
+            if (!v[i]) continue;
+            area++;
+            l = Math.min(l, i % n);
+            r = Math.max(r, i % n);
+            t = Math.min(t, i / n);
+            b = Math.max(b, i / n);
+        }
+        int w = r - l + 1, h = b - t + 1;
+        if (area == 0) return true;
+        if (Math.max(w, h) > 1.12 * Math.min(w, h) || area < .765 * w * h) return false;
+        // corners cut off evenly, nothing missing inside
+        int in = 0, full = 0;
+        for (int y = t; y <= b; y++) for (int x = l; x <= r; x++) {
+            if (Math.hypot((x - (l + r) / 2.0) / w, (y - (t + b) / 2.0) / h) > .47) continue;
+            full++;
+            if (v[y * n + x]) in++;
+        }
+        return in > .985 * full;
+    }
+
+    /** Thin or pale lines inside a large solid piece were too weak to be pieces themselves: they are cut out of it. */
+    private static void engrave(int[] p, int[] id, int[] deep, int n, int count, boolean[] out) {
+        int all = n * n, in = Math.max(2, n / 45);
+        for (int k = 1; k <= count; k++) {
+            if (deep[k] % 2 == 0) continue;
+            boolean[] me = new boolean[all];
+            int area = 0;
+            for (int i = 0; i < all; i++) if (id[i] == k) {
+                me[i] = true;
+                area++;
+            }
+            if (area < all / 12) continue;
+            // the soft rim of the piece has other colors anyway
+            me = spread(me, n, in, false);
+            int[] d = new int[all];
+            double limit = 1e9;
+            double[][] c3 = null;
+            for (int turn = 0; turn < 3; turn++) {
+                double[][] m = new double[3][3], right = new double[3][3];
+                double sum = 0;
+                int used = 0;
+                for (int i = 0; i < all; i++) {
+                    if (!me[i] || turn > 0 && d[i] > limit) continue;
+                    double[] v = {1, i % n / (double) n, i / n / (double) n};
+                    for (int x = 0; x < 3; x++) {
+                        for (int y = 0; y < 3; y++) m[x][y] += v[x] * v[y];
+                        for (int c = 0; c < 3; c++) right[c][x] += v[x] * (p[i] >> 16 - 8 * c & 255);
+                    }
+                    used++;
+                }
+                if (used < all / 40) return;
+                c3 = new double[3][];
+                for (int c = 0; c < 3; c++) if ((c3[c] = solve(m, right[c])) == null) return;
+                used = 0;
+                for (int i = 0; i < all; i++) {
+                    if (!me[i]) continue;
+                    int back = 0;
+                    for (int c = 0; c < 3; c++) back = back << 8 | (int) Math.max(0, Math.min(255, c3[c][0] + c3[c][1] * (i % n) / n + c3[c][2] * (i / n) / n));
+                    sum += d[i] = (int) Math.sqrt(far(p[i], back));
+                    used++;
+                }
+                // what fits the slope of color stays for the next turn
+                limit = Math.max(6, sum / Math.max(1, used) * 1.1);
+            }
+            double level = Math.max(15, limit * 1.6);
+            boolean[] cut = new boolean[all];
+            for (int i = 0; i < all; i++) cut[i] = me[i] && d[i] > level;
+            int left = big(cut, n, Math.max(10, all / 900)), body = 0;
+            for (boolean x : me) if (x) body++;
+            if (left < .015 * body || left > .5 * body) continue;
+            // a drawing has sharp edges; where the color only slides away it is a gradient
+            int step = Math.max(2, n / 75), rim = 0, sharp = 0;
+            for (int i = 0; i < all; i++) {
+                int x = i % n, y = i / n;
+                if (!cut[i] || x < step || y < step || x >= n - step || y >= n - step) continue;
+                for (int s = 0; s < 4; s++) {
+                    int near = i + (int) DX[s] + (int) DY[s] * n, out3 = i + step * ((int) DX[s] + (int) DY[s] * n), in3 = i - step / 2 * ((int) DX[s] + (int) DY[s] * n);
+                    if (cut[near] || !me[out3]) continue;
+                    rim++;
+                    if (Math.sqrt(far(p[in3], p[out3])) > level * .8) sharp++;
+                }
+            }
+            if (sharp < .55 * rim) continue;
+            cut = spread(cut, n, 1, true);
+            for (int i = 0; i < all; i++) if (cut[i] && me[i]) out[i] = false;
+        }
+    }
+
+    /** Keeps only connected spots of this size and more. @return how many points are left */
+    private static int big(boolean[] v, int n, int min) {
+        boolean[] seen = new boolean[v.length];
+        int[] queue = new int[v.length];
+        int left = 0;
+        for (int i = 0; i < v.length; i++) {
+            if (!v[i] || seen[i]) continue;
+            int end = 0;
+            queue[end++] = i;
+            seen[i] = true;
+            for (int k = 0; k < end; k++) {
+                int x = queue[k] % n, y = queue[k] / n;
+                for (int a = Math.max(0, x - 1); a <= Math.min(n - 1, x + 1); a++) for (int b = Math.max(0, y - 1); b <= Math.min(n - 1, y + 1); b++) {
+                    int o = b * n + a;
+                    if (!v[o] || seen[o]) continue;
+                    seen[o] = true;
+                    queue[end++] = o;
+                }
+            }
+            if (end >= min) left += end;
+            else for (int k = 0; k < end; k++) v[queue[k]] = false;
+        }
+        return left;
     }
 
     /** No sharp edges: the background is taken as an even slope of color, the sign is whatever differs from it. */

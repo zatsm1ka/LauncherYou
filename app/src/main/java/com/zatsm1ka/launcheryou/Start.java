@@ -13,6 +13,7 @@ public final class Start extends Application {
         // nothing is known yet: a new phone gets the first screens, an update does not
         if (state.getAll().isEmpty()) state.edit().putInt("welcome", 1).putInt("seen", version(this)).apply();
         Item.FOLDER = Str.s(R.string.folder);
+        Charge.listen(this);
     }
 
     static int version(android.content.Context c) {

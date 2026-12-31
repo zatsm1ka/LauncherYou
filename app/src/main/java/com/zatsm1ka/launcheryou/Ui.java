@@ -74,6 +74,9 @@ final class Ui {
 
     int onPage() { return Tone.lch(page())[0] < 55 ? 0xFFF2F0F4 : 0xFF1B1A1F; }
 
+    /** On a tablet the cards stay in the middle: lines across the whole screen are hard to read. */
+    int side() { return Math.max(px(16), (a.getResources().getDisplayMetrics().widthPixels - px(640)) / 2); }
+
     LinearLayout screen(boolean scroll, ViewGroup[] outer) {
         a.getWindow().setStatusBarColor(page());
         a.getWindow().setNavigationBarColor(page());
@@ -85,7 +88,7 @@ final class Ui {
         // takes the first focus, so a text field does not open the keyboard by itself
         root.setFocusableInTouchMode(true);
         LinearLayout body = column();
-        body.setPadding(px(16), px(4), px(16), px(28));
+        body.setPadding(side(), px(4), side(), px(28));
         if (scroll) {
             ScrollView s = new ScrollView(a);
             s.setVerticalScrollBarEnabled(false);
@@ -362,7 +365,7 @@ final class Ui {
             list.addView(r, new LinearLayout.LayoutParams(-1, -2));
         }
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        lp.setMargins(px(10), px(40), px(10), px(56));
+        lp.setMargins(Math.max(px(10), side() - px(16)), px(40), Math.max(px(10), side() - px(16)), px(56));
         all.addView(card, lp);
         all.setOnClickListener(v -> close.run());
         sheet = all;

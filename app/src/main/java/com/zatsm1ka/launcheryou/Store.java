@@ -336,7 +336,7 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "12-" + (cfg.shape == Art.NONE && Look.lightWall(c) ? "w" : "") + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
+        String now = "13-" + (cfg.detail ? "f" : "") + (cfg.shape == Art.NONE && Look.lightWall(c) ? "w" : "") + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
                 + (cfg.look + cfg.lookMenu > 0 || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;
@@ -463,7 +463,7 @@ final class Store {
             Bitmap b = p.draw(name.getPackageName() + "/" + name.getClassName(), d, size, cfg.shape, fix, pal);
             if (b != null) return b;
         }
-        return Picture.draw(d, size, cfg.shape, kind, fix, pal);
+        return Picture.draw(d, size, cfg.shape, kind, cfg.detail ? fix.detailed() : fix, pal);
     }
 
     /** Puts these apps into one folder on the first free place. @return false when there is none */
