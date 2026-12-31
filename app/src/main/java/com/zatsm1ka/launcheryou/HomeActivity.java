@@ -58,6 +58,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Spring.pace = Log.isLoggable("LauncherSlow", Log.VERBOSE) ? 8 : 1;
         store = Store.get(this);
         widgets = AppWidgetManager.getInstance(this);
         host = new AppWidgetHost(this, 1024);

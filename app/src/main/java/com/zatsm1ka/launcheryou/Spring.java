@@ -9,6 +9,9 @@ import android.view.Choreographer;
 final class Spring implements Choreographer.FrameCallback {
     interface Step { void to(float v); }
 
+    /** Slow motion for the check on an emulator: "setprop log.tag.LauncherSlow VERBOSE". 1 on every phone. */
+    static double pace = 1;
+
     private final Step step;
     private float target, from, speed0;
     private double w, z;
@@ -69,7 +72,7 @@ final class Spring implements Choreographer.FrameCallback {
     public void doFrame(long now) {
         if (!running) return;
         if (start == 0) start = now;
-        double t = (now - start) / 1e9;
+        double t = (now - start) / 1e9 / pace;
         time = t;
         value = (float) at(t, from, target, speed0, w, z);
         boolean done = t > .05 && Math.abs(value - target) < .0008 && Math.abs(at(t + .016, from, target, speed0, w, z) - value) < .0004 || t > 3;

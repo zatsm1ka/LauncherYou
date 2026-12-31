@@ -70,13 +70,15 @@ PY
 }
 if [ "$MOVES" = "true" ]; then
   which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
-  XY=$(where "Settings"); LOW=$(where "Camera"); echo "настройки на $XY, камера на $LOW"
-  $A shell input tap $LOW; sleep 6; for n in 1 2 3; do P2=$(where "Don.t allow|Deny|Next|While using the app"); [ -n "$P2" ] && { $A shell input tap $P2; sleep 2; }; done; $A shell input keyevent 3; sleep 4
+  # всё в 8 раз медленнее: эмулятор успевает нарисовать каждый кадр
+  $A shell setprop log.tag.LauncherSlow VERBOSE; $A shell settings put global transition_animation_scale 8; $A shell settings put global window_animation_scale 8
+  LOW=$(where "Phone"); $A shell input tap $LOW; sleep 8; $A shell input keyevent 3; sleep 5; $A shell am force-stop $P; $A shell input keyevent 3; sleep 6; LOW=$(where "Phone"); echo "телефон на $LOW"
   for K in "Drop" "Card" "Shape" "Mist" "Window"; do
-    $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; find "$K"; press "$K"; sleep 3; [ "$K" = "Drop" ] && shot ways
-    $A shell input keyevent 3; sleep 4; film "v$K" "input tap $LOW; sleep 2; input keyevent 3"; sleep 1
+    $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 6; top; find "$K"; press "$K"; sleep 14; [ "$K" = "Drop" ] && { sw 50 75 50 55 500 1; shot ways; }
+    $A shell input keyevent 3; sleep 8; film "o$K" "input tap $LOW"; $A shell input keyevent 3; sleep 6; $A shell input tap $LOW; sleep 7; film "c$K" "input keyevent 3"; sleep 3
     echo "$K, на экране: $($A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity')"; shot "e$K"
   done
+  $A shell setprop log.tag.LauncherSlow INFO; for S in transition_animation_scale window_animation_scale; do $A shell settings put global $S 1; done; $A shell am force-stop $P; $A shell input keyevent 3; sleep 5
   $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; find "Drop"; press "Drop"; sleep 2; $A shell input keyevent 3; sleep 4
   # развернуть на полпути, потом много раз подряд, потом из меню
   film vHalf "input tap $LOW; input keyevent 3; sleep 1.5; input tap $LOW; sleep 0.1; input keyevent 3"
