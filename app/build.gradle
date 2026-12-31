@@ -1,6 +1,8 @@
 plugins { id 'com.android.application' }
 
 def keystore = System.getenv('SIGN_FILE')
+// a space or a line end that was copied along is not a part of it; tools/signing.py does the same
+def password = System.getenv('SIGN_PASSWORD')?.trim()
 
 android {
     namespace 'com.zatsm1ka.launcheryou'
@@ -16,9 +18,9 @@ android {
         own {
             if (keystore) {
                 storeFile file(keystore)
-                storePassword System.getenv('SIGN_PASSWORD')
+                storePassword password
                 keyAlias 'telegyoulite'
-                keyPassword System.getenv('SIGN_PASSWORD')
+                keyPassword password
             }
         }
     }
