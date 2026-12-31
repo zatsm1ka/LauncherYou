@@ -216,6 +216,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
             }
             return;
         }
+        if (next != null) lastLaunch = 0;
         forget();
         // only a press on the home button while the screen is already here
         // an app on its way: it turns back into its icon, the page stays
@@ -226,7 +227,14 @@ public final class HomeActivity extends Activity implements Store.Listener {
     }
 
     @Override
-    public void onBackPressed() { home.back(); }
+    public void onBackPressed() {
+        if (next != null && home.launching()) {
+            // not started yet: it only turns around
+            forget();
+            lastLaunch = 0;
+            home.comeBack(null);
+        } else home.back();
+    }
 
     @Override
     public void onApps(boolean all) {
@@ -247,7 +255,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastLaunch < 350) return;
         lastLaunch = now;
-        boolean turbo = Cfg.load(this).turbo;
+        Cfg cfg = Cfg.load(this);
+        boolean turbo = cfg.turbo;
         final Rect r = new Rect();
         if (from != null) {
             int[] at = new int[2];
@@ -258,6 +267,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
         if (!turbo) home.launch(app, home.drawer.open > .5f, from);
         // while the last app is still leaving the system would show the next one without any movement
         long wait = Math.max(0, shownAt + (swiped ? 650 : turbo ? 0 : 260) - now);
+        // the picture goes ahead: once the app is there the system stops the launcher, also in the middle of a movement
+        if (!turbo && !r.isEmpty() && cfg.open != Fly.WINDOW) wait = Math.max(wait, Math.round((cfg.motion == 0 ? 190 : cfg.motion == 1 ? 140 : 90) * Spring.pace));
         forget();
         if (wait == 0) go(app, r, turbo);
         else {
@@ -309,7 +320,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
         } else if (r.isEmpty()) {
             how = ActivityOptions.makeCustomAnimation(this, R.anim.app_in, R.anim.hold);
         } else if (cfg.open != Fly.WINDOW) {
-            how = ActivityOptions.makeCustomAnimation(this, cfg.motion == 0 ? R.anim.fly_in_0 : cfg.motion == 1 ? R.anim.fly_in_1 : R.anim.fly_in_2, R.anim.fly_hold);
+            // the picture of the launcher covers the screen already, the window appears on it in place.
+            // Not a custom animation: since Android 13 the system refuses those for other apps
+            how = ActivityOptions.makeScaleUpAnimation(home, 0, 0, home.getWidth(), home.getHeight());
         } else {
             // the window itself grows out of the icon, in its own proportions
             int[] me = new int[2];

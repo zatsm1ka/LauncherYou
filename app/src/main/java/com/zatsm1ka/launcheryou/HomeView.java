@@ -463,7 +463,9 @@ final class HomeView extends FrameLayout {
         ui.closeSheet();
         closeMenu();
         closeResize();
-        endLaunch();
+        // the app has come before the picture was ready: it stays and covers the screen until the way back
+        if (flight != null && flight.opening) flight.cover();
+        else endLaunch();
         if (folder != null) folder.gone();
         sheet.stop();
         if (shuffle.running()) shuffle.set(0);
@@ -554,7 +556,7 @@ final class HomeView extends FrameLayout {
         }
         above = null;
         tapped = null;
-        if (by == null && flight != null && flight.opening) {
+        if (by == null && flight != null && flight.opening && !flight.covered) {
             // caught before the app has come: the same picture turns around
             if (menu && drawer.open < 1) {
                 sheet.stop();
@@ -729,7 +731,7 @@ final class HomeView extends FrameLayout {
     private Flight flight;
 
     private void fly(App app, boolean menu, View from) {
-        for (Flight f : flights) if (f.key.equals(app.key) && f.cell == from) {
+        for (Flight f : flights) if (f.key.equals(app.key) && f.cell == from && !f.covered) {
             // it has not landed yet and is called again
             flight = f;
             f.bringToFront();
@@ -748,7 +750,7 @@ final class HomeView extends FrameLayout {
         private final RectF to = new RectF(), now = new RectF();
         private Cell cell;
         private boolean lost, gone;
-        boolean opening;
+        boolean opening, covered;
         final Spring spring = new Spring(.38f, 1, 0, v -> {
             depth();
             invalidate();
@@ -793,6 +795,12 @@ final class HomeView extends FrameLayout {
             spring.to(1, spring.speed());
         }
 
+        /** The app lies above, nobody sees the movement any more. */
+        void cover() {
+            covered = true;
+            spring.set(1);
+        }
+
         /** From the open app into this icon, or down when it is not on this page. */
         void land(Cell c) {
             if (c != null) {
@@ -805,7 +813,7 @@ final class HomeView extends FrameLayout {
             }
             spring.set(1);
             // the real window needs a moment to melt
-            back(40);
+            back((int) Math.round(40 * Spring.pace));
         }
 
         void back(int wait) {
