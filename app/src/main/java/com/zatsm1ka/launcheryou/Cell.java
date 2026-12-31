@@ -24,7 +24,7 @@ final class Cell extends View {
     static float turn;
     private final boolean spins;
     private Bitmap cutOf;
-    private android.graphics.BitmapShader cut;
+    private android.graphics.BitmapShader sign;
     private int rim;
     private final android.graphics.Matrix way = new android.graphics.Matrix();
     private final Spring press;
@@ -141,7 +141,7 @@ final class Cell extends View {
     private void turned(Canvas c, Bitmap b, RectF r) {
         if (cutOf != b) {
             cutOf = b;
-            cut = new android.graphics.BitmapShader(b, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+            sign = new android.graphics.BitmapShader(b, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
             rim = rim(b);
         }
         Bitmap m = Fly.mask(shape);
@@ -154,9 +154,9 @@ final class Cell extends View {
         c.drawBitmap(m, way, paint);
         way.setScale(r.width() / b.getWidth(), r.height() / b.getHeight());
         way.postTranslate(r.left, r.top);
-        cut.setLocalMatrix(way);
+        sign.setLocalMatrix(way);
         paint.setColor(0xFF000000);
-        paint.setShader(cut);
+        paint.setShader(sign);
         c.drawCircle(r.centerX(), r.centerY(), r.width() * Art.inner(shape), paint);
         paint.setShader(null);
     }
