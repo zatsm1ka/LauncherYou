@@ -6,6 +6,9 @@ on:
         description: 'Опубликовать как релиз на GitHub'
         type: boolean
         default: false
+      from_run:
+        description: 'Опубликовать готовый APK из этой сборки (номер), ничего не собирая'
+        default: ''
       api:
         description: 'Версии Android для проверки'
         default: '[26, 33]'
@@ -31,6 +34,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ inputs.from_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -152,3 +156,38 @@ jobs:
           V=$(ls out/*.apk | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1)
           { echo "SHA-256:"; echo '```'; cat out/*.sha256; echo '```'; } > notes.txt
           gh release create "v$V" out/* --target "$GITHUB_SHA" --title "LauncherYou $V" --notes-file notes.txt
+
+  # релиз из уже готовой и проверенной сборки: тот же файл, байт в байт
+  publish:
+    if: ${{ inputs.from_run != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: LauncherYou-apk
+          path: out
+          run-id: ${{ inputs.from_run }}
+          github-token: ${{ github.token }}
+      - name: Check the file and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.from_run }}
+        run: |
+          set -euo pipefail
+          SHA=$(gh api "repos/$GH_REPO/actions/runs/$RUN" -q 'select(.conclusion == "success") | .head_sha')
+          [ -n "$SHA" ] || { echo "::error::Эта сборка не прошла проверку"; exit 1; }
+          case "$(gh api "repos/$GH_REPO/compare/$SHA...main" -q .status)" in identical|ahead) ;; *) echo "::error::Этого кода нет в main"; exit 1;; esac
+          cd out && sha256sum -c ./*.sha256
+          V=$(ls ./*.apk | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "LauncherYou-$V.apk" | grep -q "SHA-256 digest: 0f66139560c8965a3a1c69df71e7c4c2b8790f2ca227d5f6f6da8f56dd727742" || { echo "::error::Релиз подписан не ключом zatsm1ka"; exit 1; }
+          { cat "../tools/release-$V.md"; printf '\nSHA-256 файла:\n```\n%s\n```\nSHA-256 подписи:\n```\n%s\n```\n' "$(cut -d' ' -f1 ./*.sha256)" 0f66139560c8965a3a1c69df71e7c4c2b8790f2ca227d5f6f6da8f56dd727742; } > ../notes.txt
+          gh release create "v$V" "LauncherYou-$V.apk" "LauncherYou-$V.apk.sha256" --target "$SHA" --title "LauncherYou $V" --notes-file ../notes.txt
