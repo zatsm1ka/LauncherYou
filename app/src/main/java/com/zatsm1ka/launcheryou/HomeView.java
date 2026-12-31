@@ -40,8 +40,8 @@ final class HomeView extends FrameLayout {
     /** Is this point of the window on the view? A pressed icon is drawn smaller, but its place stays the same. */
     static boolean on(View v, float x, float y) {
         int[] at = new int[2];
-        v.getLocationInWindow(at);
-        float a = x - at[0] + v.getWidth() * (1 - v.getScaleX()) / 2, b = y - at[1] + v.getHeight() * (1 - v.getScaleY()) / 2;
+        ((View) v.getParent()).getLocationInWindow(at);
+        float a = x - at[0] - v.getLeft(), b = y - at[1] - v.getTop();
         return a >= 0 && b >= 0 && a < v.getWidth() && b < v.getHeight();
     }
 
