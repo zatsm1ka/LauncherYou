@@ -28,6 +28,8 @@ public final class SwipeService extends AccessibilityService implements SharedPr
     /** The launcher, while it is in front. */
     private static java.lang.ref.WeakReference<HomeActivity> front = new java.lang.ref.WeakReference<>(null);
 
+    private static final int SCREEN = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+
     private WindowManager windows;
     private final Strip[] strips = new Strip[3];
     private Hint hint;
@@ -37,7 +39,10 @@ public final class SwipeService extends AccessibilityService implements SharedPr
 
     static void front(HomeActivity a) {
         front = new java.lang.ref.WeakReference<>(a);
-        if (on != null) on.sides();
+        if (on == null) return;
+        // the buttons may have been put away or brought back meanwhile
+        if (!java.util.Arrays.equals(on.laid, on.bar())) on.lay();
+        else on.sides();
     }
 
     /** The line of the charger over any app. */
@@ -124,8 +129,36 @@ public final class SwipeService extends AccessibilityService implements SharedPr
         return p;
     }
 
-    /** While the buttons are still there the system itself puts the strips above them, without them they reach the edge. */
+    /** Left, right and lower side of the bar with the buttons; 0 where it is not or only a thin line is left. */
+    private int[] bar() {
+        int[] o = new int[3];
+        // Xiaomi with the buttons put away
+        if (android.provider.Settings.Global.getInt(getContentResolver(), "force_fsg_nav_bar", 0) != 0) return o;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets i = windows.getMaximumWindowMetrics().getWindowInsets().getInsets(android.view.WindowInsets.Type.navigationBars());
+            o[LEFT] = i.left;
+            o[RIGHT] = i.right;
+            o[LOW] = i.bottom;
+        } else {
+            android.view.Display d = windows.getDefaultDisplay();
+            android.graphics.Point all = new android.graphics.Point(), free = new android.graphics.Point();
+            d.getRealSize(all);
+            d.getSize(free);
+            if (all.x > free.x) o[d.getRotation() == android.view.Surface.ROTATION_270 ? LEFT : RIGHT] = all.x - free.x;
+            int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android"), high = id == 0 ? 0 : getResources().getDimensionPixelSize(id);
+            // the rest may be a cutout
+            if (all.y - free.y >= high) o[LOW] = high;
+        }
+        float dp = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < 3; i++) if (o[i] < 30 * dp) o[i] = 0;
+        return o;
+    }
+
+    private int[] laid;
+
+    /** The system puts these strips over the buttons, so they are moved above them here. Without buttons they reach the edge. */
     private void lay() {
+        laid = bar();
         Cfg c = Cfg.load(this);
         float dp = getResources().getDisplayMetrics().density;
         int wide = Math.round(c.edgeSize * dp), tall = getResources().getDisplayMetrics().heightPixels;
@@ -133,10 +166,13 @@ public final class SwipeService extends AccessibilityService implements SharedPr
             drop(strips[i]);
             strips[i] = null;
             if (i == LOW ? !c.edgeHome : !c.edgeBack) continue;
-            WindowManager.LayoutParams p = i == LOW ? window(-1, wide, 0) : window(wide, tall * 6 / 10, 0);
+            WindowManager.LayoutParams p = i == LOW ? window(-1, wide, SCREEN) : window(wide, tall * 6 / 10, SCREEN);
+            if (Build.VERSION.SDK_INT >= 30) p.setFitInsetsTypes(0);
             p.gravity = i == LOW ? Gravity.BOTTOM : Gravity.BOTTOM | (i == LEFT ? Gravity.LEFT : Gravity.RIGHT);
+            if (i == LOW) p.y = laid[LOW];
+            else p.x = laid[i];
             // the upper part stays free: menus of apps are there
-            if (i != LOW) p.y = tall / 9;
+            if (i != LOW) p.y = laid[LOW] + tall / 12;
             strips[i] = new Strip(this, i);
             if (!add(strips[i], p)) strips[i] = null;
         }
