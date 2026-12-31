@@ -363,9 +363,7 @@ final class DrawerView extends FrameLayout {
         grid.getLocationInWindow(at);
         if (often.getVisibility() == VISIBLE) for (int i = 0; i < often.getChildCount(); i++) {
             Cell v = (Cell) often.getChildAt(i);
-            int[] me = new int[2];
-            v.getLocationInWindow(me);
-            if (v.getVisibility() == VISIBLE && x >= me[0] && x < me[0] + v.getWidth() && y >= me[1] && y < me[1] + v.getHeight()) return v;
+            if (v.getVisibility() == VISIBLE && HomeView.on(v, x, y)) return v;
         }
         for (int i = 0; i < grid.getChildCount(); i++) {
             View v = grid.getChildAt(i);

@@ -132,14 +132,9 @@ final class FolderView extends FrameLayout {
 
     /** The app under this point of the screen. */
     Cell under(float x, float y) {
-        int[] me = new int[2], it = new int[2];
+        int[] me = new int[2];
         home.getLocationInWindow(me);
-        for (int i = 0; i < grid.getChildCount(); i++) {
-            View v = grid.getChildAt(i);
-            v.getLocationInWindow(it);
-            float a = x + me[0] - it[0], b = y + me[1] - it[1];
-            if (a >= 0 && b >= 0 && a < v.getWidth() && b < v.getHeight()) return (Cell) v;
-        }
+        for (int i = 0; i < grid.getChildCount(); i++) if (HomeView.on(grid.getChildAt(i), x + me[0], y + me[1])) return (Cell) grid.getChildAt(i);
         return null;
     }
 

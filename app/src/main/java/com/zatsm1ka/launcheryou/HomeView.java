@@ -37,6 +37,14 @@ final class HomeView extends FrameLayout {
     private final int slop, fling, name;
     private int top, bottom;
 
+    /** Is this point of the window on the view? A pressed icon is drawn smaller, but its place stays the same. */
+    static boolean on(View v, float x, float y) {
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        float a = x - at[0] + v.getWidth() * (1 - v.getScaleX()) / 2, b = y - at[1] + v.getHeight() * (1 - v.getScaleY()) / 2;
+        return a >= 0 && b >= 0 && a < v.getWidth() && b < v.getHeight();
+    }
+
     /** Page number, with a fraction while scrolling. */
     private float at;
     /** Pages, the drawer, icons on the way to new places, the whole screen behind an app. */
@@ -1210,7 +1218,6 @@ final class HomeView extends FrameLayout {
         Item parent = null;
         if (folder != null) {
             Cell c = folder.under(downX, downY);
-            android.util.Log.i("LauncherYou", "held in a folder: " + (c == null ? null : c.app == null ? "empty" : c.app.key));
             if (c == null || c.app == null) return;
             found = c;
             one = c.app;
