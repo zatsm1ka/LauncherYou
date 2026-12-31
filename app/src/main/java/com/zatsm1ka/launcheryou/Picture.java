@@ -13,15 +13,18 @@ import android.os.Build;
 final class Picture {
     private Picture() {}
 
-    static Bitmap draw(Drawable d, int size, int shape, int kind, Fix fix, Pal p) {
+    static Bitmap draw(Drawable d, int size, int shape, int kind, Fix fix, Pal p) { return draw(d, null, size, shape, kind, fix, p); }
+
+    /** @param sign a ready one-color sign for this app, null when there is none */
+    static Bitmap draw(Drawable d, Drawable sign, int size, int shape, int kind, Fix fix, Pal p) {
         int plate = kind == Fix.ACCENT ? p.primary : p.card, glyph = kind == Fix.ACCENT ? p.onPrimary : p.primary;
         if (shape == Art.NONE) {
-            Bitmap b = bare(d, size, kind, fix, p, plate, glyph);
+            Bitmap b = bare(d, sign, size, kind, fix, p, plate, glyph);
             if (b != null) return b;
         }
         // the corners of a diamond leave less room
         float room = shape == Art.DIAMOND ? .8f : 1;
-        Bitmap full = kind == Fix.OWN ? own(d, size, fix, p, room) : colored(d, size, fix, plate, glyph, room, false);
+        Bitmap full = kind == Fix.OWN ? own(d, size, fix, p, room) : colored(d, sign, size, fix, plate, glyph, room, false);
         Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         paint.setShader(new BitmapShader(full, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
@@ -31,11 +34,11 @@ final class Picture {
     }
 
     /** The drawing alone, without a plate, with a soft edge that keeps it readable on any wallpaper. @return null when there is nothing but a plate */
-    private static Bitmap bare(Drawable d, int size, int kind, Fix fix, Pal p, int plate, int glyph) {
+    private static Bitmap bare(Drawable d, Drawable sign, int size, int kind, Fix fix, Pal p, int plate, int glyph) {
         int n = size * 2;
         Bitmap one;
         if (kind != Fix.OWN) {
-            one = colored(d, n, fix.detail ? new Fix().detailed() : new Fix(), plate, glyph, 1, true);
+            one = colored(d, sign, n, fix.detail ? new Fix().detailed() : new Fix(), plate, glyph, 1, true);
         } else {
             one = blank(n);
             if (d instanceof AdaptiveIconDrawable) {
@@ -153,14 +156,11 @@ final class Picture {
         return b;
     }
 
-    private static Bitmap colored(Drawable d, int size, Fix fix, int plate, int glyph, float room, boolean bare) {
+    private static Bitmap colored(Drawable d, Drawable mono, int size, Fix fix, int plate, int glyph, float room, boolean bare) {
         Bitmap b = blank(size);
         Canvas c = new Canvas(b);
         if (!bare) c.drawColor(plate);
-        Drawable mono = null;
-        if (d instanceof AdaptiveIconDrawable && Build.VERSION.SDK_INT >= 33) mono = ((AdaptiveIconDrawable) d).getMonochrome();
-        if (mono != null && !fix.detail && !empty(mono)) {
-            mono = mono.mutate();
+        if (mono != null && !fix.detail) {
             mono.setTint(glyph);
             layer(c, mono, size, room * fix.scale / 100f, fix.up);
             return b;
@@ -200,7 +200,8 @@ final class Picture {
             g.recycle();
             return b;
         }
-        for (int i = 0; i < px.length; i++) px[i] = sign[i] ? glyph | 0xFF000000 : glyph & 0xFFFFFF;
+        int[] soft = Mono.soft(sign, n);
+        for (int i = 0; i < px.length; i++) px[i] = glyph & 0xFFFFFF | soft[i] << 24;
         int[] box = box(px, n);
         if (box == null) return b;
         // all signs get the same size on the plate
@@ -212,6 +213,14 @@ final class Picture {
         c.drawBitmap(g, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
         g.recycle();
         return b;
+    }
+
+    /** The best sign there is: from the app itself, then a drawn one. @param set the drawn ones are wanted. @return null when it has to be cut out of the icon */
+    static Drawable sign(android.content.Context c, android.content.ComponentName name, Drawable d, boolean set) {
+        Drawable mono = d instanceof AdaptiveIconDrawable && Build.VERSION.SDK_INT >= 33 ? ((AdaptiveIconDrawable) d).getMonochrome() : null;
+        if (mono == null || empty(mono)) mono = Signs.official(c, name);
+        if (mono != null && !empty(mono)) return mono.mutate();
+        return set ? Signs.drawn(c, name) : null;
     }
 
     /** Some apps give a plain disc or a full square as their one-color sign. */

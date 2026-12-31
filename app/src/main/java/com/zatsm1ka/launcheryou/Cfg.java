@@ -30,6 +30,8 @@ final class Cfg {
     final int edgeSize;
     /** All themed icons as a picture in two colors. */
     final boolean detail;
+    /** Ready signs for well-known apps. */
+    final boolean signs;
     /** How solid the back of the menu is, percent. */
     final int veil;
     /** Color of the launcher and the themed icons: -1 as the phone, 0..359 a hue, 360 grey. */
@@ -75,6 +77,7 @@ final class Cfg {
         edgeHome = yes(p, "edgeHome", true);
         edgeSize = num(p, "edgeSize", 18, 10, 36);
         detail = yes(p, "detail", false);
+        signs = yes(p, "signs", true);
         veil = num(p, "veil", 60, 20, 100);
         hue = num(p, "hue", -1, -1, 360);
         labels = yes(p, "labels", true);

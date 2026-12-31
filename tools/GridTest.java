@@ -55,6 +55,28 @@ public class GridTest {
         f.join(Item.app("0/b/B", "B"));
         f = Item.read(f.write());
         ok(f.folder && f.keys().length == 2 && f.leave("0/a/", true) && !f.folder && f.key.equals("0/b/B") && !f.leave("0/b/B", false), "folder");
+        Item b = Item.app("0/a/A 0/b/B 0/c/C", "F");
+        b.folder = true;
+        List<Item> on = new ArrayList<>();
+        Grid small = new Grid(4, 6, 4, false);
+        for (int i = 0; i < 20; i++) {
+            Item o = i == 5 ? b : Item.app("0/x/" + i, "");
+            o.at(0, i % 4 * 2, i / 4 * 2);
+            on.add(o);
+        }
+        ok(small.grow(on, b, 0, 4, 4) && b.page == 0 && b.w == 4 && b.big() == 2 && on.size() == 20, "a folder grows");
+        clean(small, on, "grown");
+        b.first("0/c/C");
+        ok(b.key.equals("0/c/C 0/a/A 0/b/B") && Item.read(b.write()).big() == 2, "order in a folder");
+        for (int i = 20; i < 21; i++) on.add(Item.app("0/x/" + i, ""));
+        on.get(20).at(1, 0, 0);
+        Item b2 = on.get(0);
+        b2.folder = true;
+        ok(small.grow(on, b2, 0, 4, 4) && b2.page == 1, "a full page: the folder goes on");
+        clean(small, on, "grown on the next page");
+        b.at(Item.DOCK, 0, 0);
+        ok(small.reflow(on).contains(b) && b.page != Item.DOCK, "a big folder does not fit the dock");
+        ok(b.leave("0/a/A", false) && b.leave("0/b/B", false) && b.w == 2 && b.h == 2 && b.big() == 0, "the last app is small again");
         String[][] sums = {{"2+2*2", "6"}, {"200+10%", "220"}, {"(1+2)/4", "0,75"}, {"-5*-2", "10"}, {"1/3", "0,33333333"}, {"50%*80", "40"}, {"0,1+0,2", "0,3"}, {"7x8", "56"}, {"100-100", "0"}};
         for (String[] s : sums) ok(s[1].equals(Calc.count(s[0])), s[0] + " = " + Calc.count(s[0]));
         for (String s : new String[]{"2048", "1/0", "((1", "7-zip", "5+", "+7999", "1..2+1"}) ok(Calc.count(s) == null, s + " = " + Calc.count(s));

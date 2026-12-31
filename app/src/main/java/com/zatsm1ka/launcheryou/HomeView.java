@@ -285,8 +285,8 @@ final class HomeView extends FrameLayout {
             c.dock = i.page == Item.DOCK;
             show(c, i);
             c.setOnClickListener(x -> {
-                App app = store.byKey.get(i.key);
-                if (i.folder) openFolder(i, x);
+                App app = i.folder ? ((Cell) x).touched() : store.byKey.get(i.key);
+                if (i.folder && app == null) openFolder(i, x);
                 else if (app != null) a.launch(app, x);
             });
             v = c;
@@ -296,7 +296,7 @@ final class HomeView extends FrameLayout {
     }
 
     private void show(Cell c, Item i) {
-        if (i.folder) c.folder(apps(i), i.label);
+        if (i.folder) c.folder(apps(i), i.label, i.big());
         else c.set(store.byKey.get(i.key), i.label);
     }
 
@@ -521,7 +521,7 @@ final class HomeView extends FrameLayout {
         if (own) a.melt();
         else if (to == null) a.aim(.5f, .94f);
         else {
-            RectF r = place(to);
+            RectF r = place(to, app.key);
             a.aim(r.centerX() / Math.max(1, getWidth()), r.centerY() / Math.max(1, getHeight()));
         }
         // the app did not come: the screen returns
@@ -604,14 +604,14 @@ final class HomeView extends FrameLayout {
         if (key != null) {
             launch = new Launch(aboveIcon);
             addView(launch, new LayoutParams(-1, -1));
-            launch.close(in != null ? in : home(key));
+            launch.close(in != null ? in : home(key), key);
         }
         if (!menu) swing();
     }
 
-    /** The icon of this cell in this view, without any movement. */
-    private RectF place(Cell c) {
-        RectF r = new RectF(c.icon());
+    /** The icon of this app in this view, without any movement. */
+    private RectF place(Cell c, String key) {
+        RectF r = new RectF(c.icon(key));
         for (View v = c; v != this; v = (View) v.getParent()) r.offset(v.getLeft(), v.getTop());
         return r;
     }
@@ -656,7 +656,7 @@ final class HomeView extends FrameLayout {
         }
         final RectF r;
         boolean own = to != null && !folder(to);
-        if (to != null) r = place(to);
+        if (to != null) r = place(to, app == null ? key : app.key);
         else {
             // not on this page: down, where the menu comes from
             float s = cfg.iconPx(a) * .8f, x = getWidth() / 2f, y = getHeight() - Math.max(bottom, px(20)) - s / 2;
@@ -792,12 +792,12 @@ final class HomeView extends FrameLayout {
 
         void start(View from) {
             if (from instanceof Cell && HomeView.this.folder == null) {
-                to.set(place((Cell) from));
+                to.set(place((Cell) from, key));
             } else {
                 int[] me = new int[2], it = new int[2];
                 HomeView.this.getLocationInWindow(me);
                 from.getLocationInWindow(it);
-                to.set(from instanceof Cell ? ((Cell) from).icon() : new RectF(0, 0, from.getWidth(), from.getHeight()));
+                to.set(from instanceof Cell ? ((Cell) from).icon(key) : new RectF(0, 0, from.getWidth(), from.getHeight()));
                 // the finger has pressed it in a little
                 to.offset(it[0] - me[0] - from.getWidth() * (1 - from.getScaleX()) / 2, it[1] - me[1] - from.getHeight() * (1 - from.getScaleY()) / 2);
             }
@@ -828,7 +828,7 @@ final class HomeView extends FrameLayout {
         /** From the open app into this icon, or down when it is not on this page. */
         void land(Cell c) {
             if (c != null) {
-                to.set(place(c));
+                to.set(place(c, key));
                 take(c);
             } else {
                 lost = true;
@@ -894,9 +894,9 @@ final class HomeView extends FrameLayout {
             body = c >>> 24 < 200 ? ui.p.card : c | 0xFF000000;
         }
 
-        void close(Cell cell) {
+        void close(Cell cell, String key) {
             if (cell != null) {
-                from.set(place(cell));
+                from.set(place(cell, key));
                 // a folder stays: the app melts into it
                 lost = folder(cell);
                 if (!lost) {
@@ -1288,6 +1288,16 @@ final class HomeView extends FrameLayout {
         MenuView m = new MenuView(ui);
         if (one != null) a.shortcuts(one, m);
         if (it.widget) m.add(Art.RESIZE, Str.s(R.string.resize), () -> startResize(it));
+        if (it.folder) {
+            if (it.big() != 2) m.add(Art.BIG4, Str.s(R.string.folder_4), () -> size(it, 2));
+            if (it.big() != 3) m.add(Art.BIG9, Str.s(R.string.folder_9), () -> size(it, 3));
+            if (it.big() != 0) m.add(Art.FOLDER, Str.s(R.string.folder_1), () -> size(it, 0));
+        }
+        if (parent != null && !parent.keys()[0].equals(it.key)) m.add(Art.FIRST, Str.s(R.string.folder_first), () -> {
+            parent.first(it.key);
+            store.save();
+            closeFolder();
+        });
         if (isNew) m.add(Art.HOME, Str.s(R.string.to_home), () -> {
             if (!grid.place(store.items, it, page())) return;
             if (parent != null) leave(parent, it.key);
@@ -1306,6 +1316,21 @@ final class HomeView extends FrameLayout {
             if (!a.system(one)) m.add(Art.DELETE, Str.s(R.string.uninstall), () -> a.uninstall(one));
         }
         m.show(this, dragX, dragY, top, bottom);
+    }
+
+    /** @param big places on a side, 0 for a usual folder */
+    private void size(Item it, int big) {
+        if (big == 0) it.small();
+        else if (it.big() == 0 && !grid.grow(store.items, it, page(), 4, 4)) {
+            android.widget.Toast.makeText(a, Str.s(R.string.no_room), android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        it.widgetId = big;
+        Grid.closeDock(store.items);
+        store.save();
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        build();
+        if (it.page != Item.DOCK) goTo(it.page);
     }
 
     /** A folder of the menu changes places with its neighbour. */
@@ -1466,15 +1491,29 @@ final class HomeView extends FrameLayout {
         int turn = 0;
         boolean over = drawer.open < .3f && dragY >= zone();
         if (over) {
-            boolean low = dragY >= dock.getTop() && !item.widget;
+            boolean low = dragY >= dock.getTop() && !item.widget && item.w == 2;
             PageView p = low ? dock : pages.get(page());
             int y0 = low ? dock.getTop() : pager.getTop();
             float ux = p.unitX(), uy = p.unitY();
             // the middle of the picture decides
             float x = (dragX - grabX + picture.getWidth() / 2f - p.side() - p.shift()) / ux - item.w / 2f;
             float y = (dragY - grabY + picture.getHeight() / 2f - y0) / uy - item.h / 2f;
-            Item under = item.widget ? null : Grid.at(store.items, item, p.page, Math.round(x + 1), Math.round(y + 1), 1, 1);
-            if (under != null && !under.widget) {
+            Item under = item.widget || item.w > 2 ? null : Grid.at(store.items, item, p.page, Math.round(x + 1), Math.round(y + 1), 1, 1);
+            if (under != null && under.big() > 0) {
+                // into a big folder from any side; near its edge the icon goes past it
+                if (!item.folder && x + 1 > under.x + .4f && x + 1 < under.x + under.w - .4f && y + 1 > under.y + .4f && y + 1 < under.y + under.h - .4f) {
+                    swap = under;
+                    join = true;
+                    set(p.page, under.x, under.y);
+                    under = null;
+                    x = Float.NaN;
+                }
+            }
+            if (Float.isNaN(x)) {
+                // the place is chosen
+            } else if (item.big() > 0 && push(p.page, 2 * Math.round(x / 2), 2 * Math.round(y / 2)) != null) {
+                set(p.page, 2 * Math.round(x / 2), 2 * Math.round(y / 2));
+            } else if (under != null && !under.widget && under.big() == 0) {
                 swap = under;
                 // right on the icon: a folder; closer to its edge: they change places
                 float ox = Math.abs(x - under.x) * ux, oy = Math.abs(y - under.y) * uy;
@@ -1493,6 +1532,9 @@ final class HomeView extends FrameLayout {
         }
         this.over.invalidate();
     }
+
+    /** Icons under a big folder step aside. */
+    private java.util.Map<Item, int[]> push(int page, int x, int y) { return grid.push(store.items, item, page, x, y, item.w, item.h); }
 
     private void set(int page, int x, int y) {
         goal = true;
@@ -1551,6 +1593,8 @@ final class HomeView extends FrameLayout {
             }
         }
         if (ok) {
+            java.util.Map<Item, int[]> aside = it.big() > 0 ? push(page, x, y) : null;
+            if (aside != null) for (java.util.Map.Entry<Item, int[]> e : aside.entrySet()) e.getKey().at(page, e.getValue()[0], e.getValue()[1]);
             it.at(page, x, y);
             if (!store.items.contains(it)) store.items.add(it);
             if (left != null) leave(left, it.key);
@@ -1808,10 +1852,11 @@ final class HomeView extends FrameLayout {
             if (item == null || !moved || picture == null) return;
             if (goal && (goalPage == Item.DOCK || goalPage == page())) {
                 PageView p = pageView(goalPage);
-                Rect r = p.place(goalX, goalY, item.w, item.h, true);
+                boolean wide = join && swap != null && swap.big() > 0;
+                Rect r = p.place(goalX, goalY, wide ? swap.w : item.w, wide ? swap.h : item.h, true);
                 r.offset(0, goalPage == Item.DOCK ? dock.getTop() : pager.getTop());
                 paint.setColor(Art.fade(ui.p.primary, swap == null ? 90 : 150));
-                if (join) c.drawCircle(r.centerX(), goalPage == Item.DOCK ? r.centerY() : r.top + cfg.iconPx(a) / 2f + px(4), cfg.iconPx(a) * .68f, paint);
+                if (join && !wide) c.drawCircle(r.centerX(), goalPage == Item.DOCK ? r.centerY() : r.top + cfg.iconPx(a) / 2f + px(4), cfg.iconPx(a) * .68f, paint);
                 else c.drawRoundRect(r.left, r.top, r.right, r.bottom, px(22), px(22), paint);
             }
             boolean out = dragY < zone() && drawer.open < .5f;

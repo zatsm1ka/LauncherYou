@@ -21,6 +21,10 @@ on:
         description: 'Проверить только новое в 1.1'
         type: boolean
         default: false
+      big:
+        description: 'Проверить только большие папки и значки в теме'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -119,6 +123,7 @@ jobs:
           QUICK: ${{ inputs.quick }}
           MOVES: ${{ inputs.moves }}
           FRESH: ${{ inputs.fresh }}
+          BIG: ${{ inputs.big }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64

@@ -239,7 +239,7 @@
     <string name="updated_">"LauncherYou обновился до "</string>
     <string name="updated2">"Посмотри, что появилось."</string>
     <string name="whats_new">"Что нового"</string>
-    <string name="news_11">"• Новые анимации открытия и закрытия, скорость на выбор\n• Свайпы вместо кнопок для Xiaomi, Tecno и Infinix\n• Обводка экрана и звук при зарядке\n• Кружащаяся форма иконок\n• Отступ под доком и поддержка планшетов\n• Исправлено: двойные иконки, пустые кружки в теме, удаление системных приложений"</string>
+    <string name="news_11">"• Большие папки: 3 приложения и остальные или сразу 9\n• Чистые значки в теме: родные и готовые\n• Новые анимации открытия и закрытия, скорость на выбор\n• Свайпы вместо кнопок для Xiaomi, Tecno и Infinix\n• Обводка экрана и звук при зарядке\n• Кружащаяся форма иконок\n• Отступ под доком и поддержка планшетов\n• Исправлено: двойные иконки, пустые кружки в теме, удаление системных приложений"</string>
     <string name="report">"Сообщить о баге"</string>
     <string name="report2">"Скопирует модель телефона и версию и откроет канал"</string>
     <string name="report_text">"Что случилось: "</string>
@@ -313,4 +313,12 @@
     <string name="shy">"может не заработать"</string>
     <string name="more_widgets">"Больше виджетов"</string>
     <string name="more_widgets2">"Часы, погода, батарея, отсчёт дней: WidgetsYou в канале"</string>
+    <string name="signs">"Готовые значки"</string>
+    <string name="signs2">"Известные приложения получают нарисованный значок, если своего у них нет"</string>
+    <string name="about_signs">"Готовые значки для темы: Lawnicons, Apache License 2.0"</string>
+    <string name="folder_4">"Большая: 3 и остальные"</string>
+    <string name="folder_9">"Большая: 9 приложений"</string>
+    <string name="folder_1">"Обычный размер"</string>
+    <string name="folder_first">"Поставить первым"</string>
+    <string name="no_room">"Для большой папки нет места"</string>
 </resources>

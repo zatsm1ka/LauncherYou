@@ -66,6 +66,7 @@ final class Mono {
             out[i] = !cut;
         }
         engrave(p, id, deep, n, count, out);
+        trim(out, n);
         for (boolean x : out) if (x) seen++;
         // a bare disc says nothing: the picture itself is better
         if ((layer || plate) && blank(out, n)) return faint(p, mine, n, layer);
@@ -166,6 +167,67 @@ final class Mono {
             cut = spread(cut, n, 1, true);
             for (int i = 0; i < all; i++) if (cut[i] && me[i]) out[i] = false;
         }
+    }
+
+    /** Thin leftovers beside a massive sign are edges of a shadow or of a colored double, not a part of the drawing. */
+    private static void trim(boolean[] v, int n) {
+        int all = 0, core = 0;
+        for (boolean x : v) if (x) all++;
+        boolean[] fat = spread(v, n, Math.max(1, Math.round(n / 48f)), false);
+        for (boolean x : fat) if (x) core++;
+        // a sign made of lines only: nothing tells its parts from leftovers
+        if (all == 0 || core < all / 7) return;
+        boolean[] some = spread(v, n, Math.max(1, Math.round(n / 110f)), false), near = spread(fat, n, Math.round(n / 9f), true);
+        boolean[] seen = new boolean[v.length];
+        int[] queue = new int[v.length];
+        for (int i = 0; i < v.length; i++) {
+            if (!v[i] || seen[i]) continue;
+            int end = 0, thick = 0, by = 0;
+            queue[end++] = i;
+            seen[i] = true;
+            for (int k = 0; k < end; k++) {
+                int c = queue[k], x = c % n, y = c / n;
+                if (some[c]) thick++;
+                if (near[c]) by++;
+                for (int s = 0; s < 4; s++) {
+                    int a = x + (int) DX[s], b = y + (int) DY[s], o = b * n + a;
+                    if (a < 0 || b < 0 || a >= n || b >= n || !v[o] || seen[o]) continue;
+                    seen[o] = true;
+                    queue[end++] = o;
+                }
+            }
+            if (end < all / 6 && thick < end / 12 && by > end / 2) for (int k = 0; k < end; k++) v[queue[k]] = false;
+        }
+    }
+
+    /** Opacity of every point with an even edge: without it the steps of the cut are seen. */
+    static int[] soft(boolean[] v, int n) {
+        int g = Math.max(1, Math.round(n / 130f));
+        float[] a = new float[v.length];
+        for (int i = 0; i < a.length; i++) a[i] = v[i] ? 1 : 0;
+        // three passes of an average are almost a bell
+        for (int turn = 0; turn < 6; turn++) {
+            int step = turn % 2 == 0 ? 1 : n;
+            float[] o = new float[a.length];
+            for (int line = 0; line < n; line++) {
+                int first = step == 1 ? line * n : line;
+                float sum = 0;
+                for (int k = -g; k <= g; k++) sum += k < 0 || k >= n ? 0 : a[first + k * step];
+                for (int k = 0; k < n; k++) {
+                    o[first + k * step] = sum / (2 * g + 1);
+                    if (k + g + 1 < n) sum += a[first + (k + g + 1) * step];
+                    if (k - g >= 0) sum -= a[first + (k - g) * step];
+                }
+            }
+            a = o;
+        }
+        int[] out = new int[a.length];
+        for (int i = 0; i < out.length; i++) {
+            // a thin line gets weaker by the average: it must not vanish
+            float k = Math.max(0, Math.min(1, (a[i] - .5f) * 2.4f + (v[i] ? .62f : .5f)));
+            out[i] = Math.round(255 * k);
+        }
+        return out;
     }
 
     /** Keeps only connected spots of this size and more. @return how many points are left */

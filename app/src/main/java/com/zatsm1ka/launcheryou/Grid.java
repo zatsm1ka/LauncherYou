@@ -2,7 +2,9 @@ package com.zatsm1ka.launcheryou;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Free places on the pages. Plain Java: checked by tools/GridTest.java without a phone. */
 final class Grid {
@@ -39,7 +41,7 @@ final class Grid {
 
     /** The free place closest to the wanted one, or null when the page is full. */
     int[] nearest(List<Item> all, Item i, int page, float x, float y) {
-        if (page == Item.DOCK && i.widget) return null;
+        if (page == Item.DOCK && (i.widget || i.w > 2)) return null;
         int s = step(i);
         int[] best = null;
         float min = Float.MAX_VALUE;
@@ -53,6 +55,68 @@ final class Grid {
             }
         }
         return best;
+    }
+
+    /** Room for a big folder on this very place: single icons there step aside, each to the nearest free one.
+     *  @return where they go, null when something bigger is in the way or the page is full. Nothing is moved yet */
+    Map<Item, int[]> push(List<Item> all, Item i, int page, int x, int y, int w, int h) {
+        if (page == Item.DOCK || x < 0 || y < 0 || x + w > width(page) || y + h > height(page)) return null;
+        List<Item> stay = new ArrayList<>(), go = new ArrayList<>();
+        for (Item o : all) {
+            if (o == i || o.page != page) continue;
+            if (o.x >= x + w || x >= o.x + o.w || o.y >= y + h || y >= o.y + o.h) stay.add(o);
+            else if (o.widget || o.w > 2) return null;
+            else go.add(o);
+        }
+        stay.add(ghost(page, x, y, w, h));
+        Map<Item, int[]> out = new LinkedHashMap<>();
+        for (Item o : go) {
+            int[] to = nearest(stay, o, page, o.x, o.y);
+            if (to == null) return null;
+            stay.add(ghost(page, to[0], to[1], 2, 2));
+            out.put(o, to);
+        }
+        return out;
+    }
+
+    private static Item ghost(int page, int x, int y, int w, int h) {
+        Item g = Item.widget("", "", 0, w, h);
+        g.at(page, x, y);
+        return g;
+    }
+
+    /** A folder grows around its own place, if it can; or it goes where there is room. @param page for a folder from the dock */
+    boolean grow(List<Item> all, Item i, int page, int w, int h) {
+        if (w > 2 * cols || h > 2 * rows) return false;
+        if (i.page != Item.DOCK) {
+            page = i.page;
+            Map<Item, int[]> best = null;
+            int bx = 0, by = 0;
+            for (int n = 0; n < 4; n++) {
+                int x = i.x - (n % 2) * (w - i.w), y = i.y - n / 2 * (h - i.h);
+                Map<Item, int[]> now = push(all, i, page, x, y, w, h);
+                if (now == null || best != null && best.size() <= now.size()) continue;
+                best = now;
+                bx = x;
+                by = y;
+            }
+            if (best != null) {
+                for (Map.Entry<Item, int[]> e : best.entrySet()) e.getKey().at(page, e.getValue()[0], e.getValue()[1]);
+                i.at(page, bx, by);
+                i.w = w;
+                i.h = h;
+                return true;
+            }
+        }
+        int ow = i.w, oh = i.h;
+        all.remove(i);
+        i.w = w;
+        i.h = h;
+        if (place(all, i, page)) return true;
+        i.w = ow;
+        i.h = oh;
+        all.add(i);
+        return false;
     }
 
     static int pages(List<Item> all) {
@@ -92,7 +156,7 @@ final class Grid {
                 : a.y != b.y ? Integer.compare(a.y, b.y) : Integer.compare(a.x, b.x));
         for (Item i : order) {
             int s = step(i);
-            boolean ok = i.x % s == 0 && i.y % s == 0 && i.w % s == 0 && i.h % s == 0 && !(i.page == Item.DOCK && i.widget)
+            boolean ok = i.x % s == 0 && i.y % s == 0 && i.w % s == 0 && i.h % s == 0 && !(i.page == Item.DOCK && (i.widget || i.w > 2))
                     && i.page >= Item.DOCK && i.page < MAX_PAGES && fits(out, null, i.page, i.x, i.y, i.w, i.h);
             if (ok) out.add(i);
             else moved.add(i);

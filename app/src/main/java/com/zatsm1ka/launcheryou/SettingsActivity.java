@@ -209,6 +209,7 @@ public final class SettingsActivity extends Activity {
         LinearLayout card = ui.card(body);
         ui.section(card, "LauncherYou " + version());
         ui.text(card, Str.s(R.string.about_text));
+        ui.hint(card, Str.s(R.string.about_signs));
         card = ui.card(body);
         ui.section(card, Str.s(R.string.whats_new));
         ui.text(card, Str.s(R.string.news_11));
@@ -473,6 +474,7 @@ public final class SettingsActivity extends Activity {
         }
 
         card = ui.card(body);
+        ui.toggle(card, Str.s(R.string.signs), Str.s(R.string.signs2), c.signs, n -> yes("signs", n));
         ui.toggle(card, Str.s(R.string.detail), Str.s(R.string.detail2), c.detail, n -> yes("detail", n));
         bar(card, Str.s(R.string.icon_size), "icon", c.icon, 60, most(130, 160), "%");
         ui.toggle(card, Str.s(R.string.labels), null, c.labels, n -> yes("labels", n));
@@ -756,7 +758,7 @@ public final class SettingsActivity extends Activity {
 
         private void four(Canvas canvas) {
             clipWall(canvas, new RectF(0, 0, getWidth(), getHeight()), ui.px(28));
-            String now = c.shape + " " + c.look + " " + c.hue + c.detail;
+            String now = c.shape + " " + c.look + " " + c.hue + c.detail + c.signs;
             if (!now.equals(made)) {
                 made = now;
                 ready.clear();

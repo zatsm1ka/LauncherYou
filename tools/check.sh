@@ -100,6 +100,51 @@ if [ "$FRESH" = "true" ]; then
   $A shell settings put system user_rotation 0; $A shell wm size reset; $A shell wm density reset; sleep 3
   finish 0
 fi
+if [ "$BIG" = "true" ]; then
+  which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+  front() { $A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity' | grep -oE '[a-z0-9.]+/[A-Za-z0-9._]+'; }
+  long() { $A shell input swipe $1 $2 $1 $2 900; sleep 2; }
+  # свой экран: папка из всех приложений и ряды иконок вокруг неё
+  $A root; sleep 5; $A wait-for-device; F=/data/data/$P/files; echo "файлы: $($A shell ls $F | tr "\n" " ")"
+  $A shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / | tr -d ' \r' > all.txt; cat all.txt | tr "\n" " "
+  screen() { python3 - "$1" > layout <<'PY'
+import sys
+keys = []
+for l in open('all.txt'):
+    p, c = l.strip().split('/')
+    if 'launcheryou' not in p: keys.append('0/%s/%s' % (p, p + c if c[0] == '.' else c))
+line = lambda t, x, y, w, k, n, page=0: print('\t'.join(map(str, [t, page, x, y, w, w, 0, k, n])))
+line('f', 2, 2, 2, ' '.join(keys[:int(sys.argv[1])]), 'Things')
+n = 0
+for y in range(0, 10, 2):
+    for x in range(0, 8, 2):
+        if (x, y) != (2, 2) and n < 14: line('a', x, y, 2, keys[n % len(keys)], ''); n += 1
+for i, k in enumerate(keys[-4:]): line('a', 2 * i, 0, 2, k, '', -1)
+PY
+    $A shell am force-stop $P; $A push layout $F/layout.txt >/dev/null; U=$($A shell stat -c %U:%G $F | tr -d '\r'); $A shell "rm -f $F/layout.txt.bak $F/layout.txt.new; chown $U $F/layout.txt; restorecon $F/layout.txt"; $A shell input keyevent 3; sleep 7; }
+  screen 14; shot g0
+  XY=$(where "Folder Things"); echo "папка: $XY"; long $XY; shot g1; press "Big: 3 apps.*"; sleep 3; shot g2
+  XY=$(where "Folder Things"); X=${XY% *}; Y=${XY#* }; Q=$((W * 9 / 100)); echo "большая: $XY"
+  $A shell input tap $((X - Q)) $((Y - Q - 25)); sleep 4; echo "первая большая открыла: $(front)"; $A shell input keyevent 3; sleep 4
+  $A shell input tap $((X + Q)) $((Y - Q - 25)); sleep 4; echo "вторая большая открыла: $(front)"; $A shell input keyevent 3; sleep 4
+  $A shell setprop log.tag.LauncherSlow VERBOSE; $A shell am force-stop $P; $A shell input keyevent 3; sleep 6; film vBig "input tap $((X - Q)) $((Y - Q - 25))"; sleep 3; film vBack "input keyevent 3"; sleep 4; $A shell setprop log.tag.LauncherSlow INFO; $A shell am force-stop $P; $A shell input keyevent 3; sleep 6
+  $A shell input tap $((X + Q)) $((Y + Q - 25)); sleep 3; echo "маленькие открыли: $(front)"; shot g3
+  # поставить первым
+  long $((W / 2)) $((H * 50 / 100)); shot g4; press "Show first"; sleep 4; shot g5
+  # девять, перенос папки на иконки, иконка в папку
+  long $X $((Y - 25)); shot g6; press "Big: 9 apps"; sleep 3; shot g7
+  XY=$(where "Folder Things"); $A shell input draganddrop $XY $((W * 62 / 100)) $((H * 55 / 100)) 3000; sleep 4; echo "папка перенесена: $XY → $(where "Folder Things")"; shot g8
+  (sleep 2.6; $A exec-out screencap -p > s9.png) & $A shell input draganddrop $((W * 88 / 100)) $((H * 13 / 100)) $((W * 62 / 100)) $((H * 50 / 100)) 3000; wait; cp s9.png s.png; shot2 g9; sleep 4; shot g10
+  XY=$(where "Folder Things"); long $XY; press "Usual size"; sleep 3; shot g11
+  screen 3; XY=$(where "Folder Things"); long $XY; press "Big: 3 apps.*"; sleep 3; shot g12; screen 9; XY=$(where "Folder Things"); long $XY; press "Big: 9 apps"; sleep 3; shot g13
+  # меню иконок с быстрыми действиями
+  for N in "Contacts" "Chrome" "Messages|Messaging" "Camera"; do XY=$(where "$N"); [ -n "$XY" ] && { long $XY; shot "m${N:0:3}"; $A shell input keyevent 4; sleep 2; }; done
+  # тема: готовые значки и без них
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; [ -n "$(where "Presets")" ] && { press "Icons"; sleep 2; }; press "Theme"; sleep 2; shot g14; $A shell input keyevent 3; sleep 7; shot g15; sw 50 70 50 25 250 4; shot g16; $A shell input keyevent 3; sleep 2
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; find "Ready signs"; press "Ready signs"; sleep 2; $A shell input keyevent 3; sleep 7; sw 50 70 50 25 250 4; shot g17; $A shell input keyevent 3; sleep 2
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; find "Ready signs"; press "Ready signs"; sleep 2; top; press "Back"; sleep 2; find "About"; press "About.*"; sleep 2; shot g18
+  finish 0
+fi
 if [ "$MOVES" = "true" ]; then
   which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
   # всё в 8 раз медленнее: эмулятор успевает нарисовать каждый кадр

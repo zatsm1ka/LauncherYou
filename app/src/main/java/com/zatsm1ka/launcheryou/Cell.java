@@ -34,6 +34,11 @@ final class Cell extends View {
     /** Stands in the bottom row. */
     boolean dock;
     private List<App> folder;
+    /** A big folder: so many places on a side. The last one holds the rest, small. */
+    private int big;
+    /** The app under the finger, -1 for none. */
+    private int hit = -1;
+    private float squeeze = 1;
     private String label = "", shown = "";
     private float cut = -1;
 
@@ -57,14 +62,25 @@ final class Cell extends View {
         text.setColor(color);
         if (wall && !cfg.turbo && Tone.lch(color)[0] > 50) text.setShadowLayer(3 * dp, 0, dp, 0x90000000);
         press = new Spring(.32f, .55f, 1, v -> {
+            if (big > 0) {
+                squeeze = v;
+                invalidate();
+                return;
+            }
             setScaleX(v);
             setScaleY(v);
         });
     }
 
-    void set(App app, String label) { set(app, null, app == null ? label : app.label); }
+    void set(App app, String label) {
+        big = 0;
+        set(app, null, app == null ? label : app.label);
+    }
 
-    void folder(List<App> apps, String label) { set(null, apps, label); }
+    void folder(List<App> apps, String label, int big) {
+        this.big = big;
+        set(null, apps, label);
+    }
 
     private void set(App app, List<App> folder, String label) {
         this.app = app;
@@ -80,10 +96,61 @@ final class Cell extends View {
     /** Where the icon is drawn, in this view. */
     RectF icon() {
         float line = labels ? text.getTextSize() * 1.35f + 5 * dp : 0;
+        if (big > 0) return wide(line);
         float s = Math.max(1, Math.min(size, Math.min(getWidth() * .94f, getHeight() - line)));
         float x = (getWidth() - s) / 2, y = Math.max(0, (getHeight() - s - line) / 2);
         rect.set(x, y, x + s, y + s);
         return rect;
+    }
+
+    /** From the edge of the first icon that would stand here to the edge of the last one, so it is in line with its neighbours. */
+    private RectF wide(float line) {
+        float hw = getWidth() / 2f, hh = getHeight() / 2f, s = Math.max(1, Math.min(size, Math.min(hw * .94f, hh - line)));
+        float w = hw + s, h = hh + s, y = Math.max(0, (hh - s - line) / 2), most = 1.08f;
+        if (h > w * most) {
+            y += (h - w * most) / 2;
+            h = w * most;
+        }
+        w = Math.min(w, h * most);
+        rect.set(hw - w / 2, y, hw + w / 2, y + h);
+        return rect;
+    }
+
+    /** How many apps are shown big. */
+    private int shown() { return folder.size() <= big * big ? folder.size() : big * big - 1; }
+
+    /** Place number i of a big folder. */
+    private RectF slot(RectF r, int i, RectF out) {
+        float k = Math.min(size, Math.min(r.width(), r.height()) * (big == 2 ? .385f : .265f)), gx = (r.width() - big * k) / (big + 1), gy = (r.height() - big * k) / (big + 1);
+        float x = r.left + gx + i % big * (gx + k), y = r.top + gy + i / big * (gy + k);
+        out.set(x, y, x + k, y + k);
+        return out;
+    }
+
+    /** Where this app is seen: an own place in a big folder, or the place of all small ones. */
+    RectF icon(String key) {
+        RectF r = icon();
+        if (big == 0 || folder == null) return r;
+        int n = shown();
+        for (int i = 0; i < n; i++) if (folder.get(i).key.equals(key)) return slot(new RectF(r), i, new RectF());
+        return folder.size() > n ? slot(new RectF(r), n, new RectF()) : r;
+    }
+
+    /** The app the finger has touched in a big folder; null when the folder has to be opened. */
+    App touched() {
+        App a = big > 0 && hit >= 0 && folder != null && hit < shown() ? folder.get(hit) : null;
+        hit = -1;
+        return a;
+    }
+
+    @Override
+    public boolean onTouchEvent(android.view.MotionEvent e) {
+        if (big > 0 && folder != null && e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            RectF r = icon();
+            int x = (int) Math.floor((e.getX() - r.left) / r.width() * big), y = (int) Math.floor((e.getY() - r.top) / r.height() * big);
+            hit = x < 0 || y < 0 || x >= big || y >= big || y * big + x >= shown() ? -1 : y * big + x;
+        }
+        return super.onTouchEvent(e);
     }
 
     private boolean news() {
@@ -98,7 +165,9 @@ final class Cell extends View {
     protected void onDraw(Canvas c) {
         RectF r = icon();
         Bitmap b = of(app);
-        if (folder != null) {
+        if (folder != null && big > 0) {
+            large(c, r);
+        } else if (folder != null) {
             paint.setColor(plate);
             c.save();
             c.translate(r.left, r.top);
@@ -122,7 +191,7 @@ final class Cell extends View {
             c.drawCircle(r.centerX(), r.centerY(), r.width() / 2, paint);
             paint.setColor(0xFF000000);
         }
-        if (dots && news()) {
+        if (dots && (folder == null || big == 0) && news()) {
             float s = Math.max(4.5f * dp, r.width() * .11f);
             paint.setColor(dot);
             c.drawCircle(r.right - s * 1.1f, r.top + s * 1.1f, s, paint);
@@ -135,6 +204,50 @@ final class Cell extends View {
             shown = TextUtils.ellipsize(label, text, w, TextUtils.TruncateAt.END).toString();
         }
         c.drawText(shown, getWidth() / 2f, r.bottom + 5 * dp + text.getTextSize() * .95f, text);
+    }
+
+    private final RectF place = new RectF();
+
+    private void large(Canvas c, RectF r) {
+        paint.setColor(plate);
+        float round = Math.min(r.width(), r.height()) * .2f;
+        // the whole folder gives way a little, the touched icon more
+        float all = hit < 0 ? 1 - (1 - squeeze) * .3f : 1;
+        c.save();
+        c.scale(all, all, r.centerX(), r.centerY());
+        c.drawRoundRect(r, round, round, paint);
+        paint.setColor(0xFF000000);
+        int n = shown();
+        for (int i = 0; i < n; i++) {
+            slot(r, i, place);
+            if (i == hit) place.inset(place.width() * (1 - squeeze) / 2, place.height() * (1 - squeeze) / 2);
+            Bitmap one = of(folder.get(i));
+            if (one != null) c.drawBitmap(one, null, place, paint);
+            if (dots && Dots.on(folder.get(i).pack)) dot(c, place);
+        }
+        if (folder.size() > n) {
+            slot(r, n, place);
+            float s = place.width() * .45f;
+            boolean news = false;
+            for (int i = 0; i < folder.size() - n; i++) {
+                App a = folder.get(n + i);
+                news |= dots && Dots.on(a.pack);
+                Bitmap one = i < 4 ? of(a) : null;
+                if (one == null) continue;
+                float x = i % 2 == 0 ? place.left : place.right - s, y = i < 2 ? place.top : place.bottom - s;
+                small.set(x, y, x + s, y + s);
+                c.drawBitmap(one, null, small, paint);
+            }
+            if (news) dot(c, place);
+        }
+        c.restore();
+    }
+
+    private void dot(Canvas c, RectF r) {
+        float s = Math.max(4 * dp, r.width() * .11f);
+        paint.setColor(dot);
+        c.drawCircle(r.right - s * 1.1f, r.top + s * 1.1f, s, paint);
+        paint.setColor(0xFF000000);
     }
 
     /** The plate turns, the sign on it stands still. */
@@ -191,7 +304,7 @@ final class Cell extends View {
         boolean was = isPressed();
         super.setPressed(on);
         if (was == on || turbo) return;
-        press.value = getScaleX();
+        press.value = big > 0 ? squeeze : getScaleX();
         press.to(on ? .86f : 1, 0);
     }
 

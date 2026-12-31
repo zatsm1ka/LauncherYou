@@ -1,0 +1,5 @@
+LauncherYou uses signs from Lawnicons in app/src/main/res/raw/signs
+https://github.com/LawnchairLauncher/lawnicons
+Copyright the Lawnicons contributors. Licensed under the Apache License, Version 2.0, see tools/signs/LICENSE.
+Changes: a part of the signs was chosen and converted into a smaller format by tools/signs/make.py.
+Names and logos belong to their owners.

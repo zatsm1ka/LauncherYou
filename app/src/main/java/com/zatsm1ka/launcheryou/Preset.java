@@ -122,7 +122,7 @@ final class Preset {
     void apply(Context c) {
         StringBuilder all = new StringBuilder(settings).append('\n');
         // a ready look changes the look only: how the phone moves and reacts stays
-        if (layout == null) for (String l : Cfg.write(c).split("\n")) if (l.matches("(turbo|motion|open|openPace|closePace|dockUp|spin|fastest|detail|charge[A-Za-z]*|edge[A-Za-z]*|half|shade|lock|hue|saver|dots|tap2|down|iconUp|folderUp|tap2App|downApp|shelves|shelfOnly|fixed)=.*")) all.append(l).append('\n');
+        if (layout == null) for (String l : Cfg.write(c).split("\n")) if (l.matches("(turbo|motion|open|openPace|closePace|dockUp|spin|fastest|detail|signs|charge[A-Za-z]*|edge[A-Za-z]*|half|shade|lock|hue|saver|dots|tap2|down|iconUp|folderUp|tap2App|downApp|shelves|shelfOnly|fixed)=.*")) all.append(l).append('\n');
         Cfg.read(c, all.toString());
         if (shelves != null) {
             Store s = Store.get(c);

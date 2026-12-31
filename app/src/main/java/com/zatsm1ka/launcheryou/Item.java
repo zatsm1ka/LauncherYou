@@ -11,6 +11,7 @@ final class Item {
     /** Apps: profile number / package / activity. Widgets: profile number / provider. Folders: keys of the apps through a space. */
     String key = "";
     String label = "";
+    /** For a folder: how many big places are on its side, 2 or 3. 0 for a usual one. */
     int widgetId;
 
     static Item app(String key, String label) {
@@ -27,6 +28,21 @@ final class Item {
         i.w = w;
         i.h = h;
         return i;
+    }
+
+    /** A folder that takes four cells and shows its apps at full size. */
+    int big() { return folder && w > 2 && h > 2 ? Math.max(2, Math.min(3, widgetId)) : 0; }
+
+    void small() {
+        w = h = 2;
+        widgetId = 0;
+    }
+
+    /** This app stands before the others: the first ones are shown big. */
+    void first(String one) {
+        StringBuilder b = new StringBuilder(one);
+        for (String k : keys()) if (!k.equals(one)) b.append(' ').append(k);
+        key = b.toString();
     }
 
     /** Keys of the apps in a folder, or the only one. */
@@ -50,6 +66,7 @@ final class Item {
         if (n < 2) {
             folder = false;
             label = "";
+            small();
         }
         return n > 0;
     }

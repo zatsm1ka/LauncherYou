@@ -305,7 +305,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         if (from != null) {
             int[] at = new int[2];
             from.getLocationOnScreen(at);
-            RectF in = from instanceof Cell ? ((Cell) from).icon() : new RectF(0, 0, from.getWidth(), from.getHeight());
+            RectF in = from instanceof Cell ? ((Cell) from).icon(app.key) : new RectF(0, 0, from.getWidth(), from.getHeight());
             r.set(at[0] + (int) in.left, at[1] + (int) in.top, at[0] + (int) in.right, at[1] + (int) in.bottom);
         }
         if (!turbo) home.launch(app, home.drawer.open > .5f, from);

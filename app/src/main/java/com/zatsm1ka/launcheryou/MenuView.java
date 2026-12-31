@@ -39,16 +39,13 @@ final class MenuView extends FrameLayout {
 
     boolean leaving() { return leaving; }
 
-    MenuView add(String icon, String name, Runnable run) { return add(new Ui.IconView(ui.a, icon, ui.p.primary), name, run); }
+    MenuView add(String icon, String name, Runnable run) { return add(new Ui.IconView(ui.a, icon, ui.p.primary), 24, name, run); }
 
     /** A line with a picture of an app. */
     MenuView add(android.graphics.drawable.Drawable icon, String name, Runnable run) {
         android.widget.ImageView v = new android.widget.ImageView(ui.a);
         v.setImageDrawable(icon);
-        // new icons carry a wide margin of their own
-        v.setScaleX(1.45f);
-        v.setScaleY(1.45f);
-        return add(v, name, run);
+        return add(v, 36, name, run);
     }
 
     /** Parts the quick actions from the rest. */
@@ -60,13 +57,14 @@ final class MenuView extends FrameLayout {
         card.addView(v, lp);
     }
 
-    private MenuView add(View icon, String name, Runnable run) {
+    /** @param size of the picture: big and small ones have their middles in one line and nothing is cut off */
+    private MenuView add(View icon, int size, String name, Runnable run) {
         LinearLayout r = ui.row();
         r.setMinimumHeight(ui.px(52));
-        r.setPadding(ui.px(18), 0, ui.px(18), 0);
-        r.addView(icon, new LinearLayout.LayoutParams(ui.px(24), ui.px(24)));
+        r.setPadding(ui.px(30 - size / 2f), 0, ui.px(18), 0);
+        r.addView(icon, new LinearLayout.LayoutParams(ui.px(size), ui.px(size)));
         TextView t = ui.text(name, 16, ui.p.text, false);
-        t.setPadding(ui.px(16), 0, 0, 0);
+        t.setPadding(ui.px(28 - size / 2f), 0, 0, 0);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);

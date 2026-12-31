@@ -240,7 +240,7 @@
     <string name="updated_">"LauncherYou was updated to "</string>
     <string name="updated2">"See what has been added."</string>
     <string name="whats_new">"What’s new"</string>
-    <string name="news_11">"• New animations for opening and closing apps, with their own speed\n• Swipes instead of buttons for Xiaomi, Tecno and Infinix\n• A line around the screen and a sound when charging\n• Turning icon shapes\n• Room under the dock and tablets\n• Fixed: doubled icons, empty circles in themed icons, uninstalling system apps"</string>
+    <string name="news_11">"• Big folders: 3 apps and the rest, or 9 apps\n• Clean themed icons: signs of the apps themselves and ready ones\n• New animations for opening and closing apps, with their own speed\n• Swipes instead of buttons for Xiaomi, Tecno and Infinix\n• A line around the screen and a sound when charging\n• Turning icon shapes\n• Room under the dock and tablets\n• Fixed: doubled icons, empty circles in themed icons, uninstalling system apps"</string>
     <string name="report">"Report a bug"</string>
     <string name="report2">"Copies the phone model and version and opens the channel"</string>
     <string name="report_text">"What happened: "</string>
@@ -314,4 +314,12 @@
     <string name="shy">"may not work here"</string>
     <string name="more_widgets">"More widgets"</string>
     <string name="more_widgets2">"Clock, weather, battery and countdown: WidgetsYou in the channel"</string>
+    <string name="signs">"Ready signs"</string>
+    <string name="signs2">"Well-known apps get a drawn sign when they have none of their own"</string>
+    <string name="about_signs">"Ready signs for themed icons: Lawnicons, Apache License 2.0"</string>
+    <string name="folder_4">"Big: 3 apps and the rest"</string>
+    <string name="folder_9">"Big: 9 apps"</string>
+    <string name="folder_1">"Usual size"</string>
+    <string name="folder_first">"Show first"</string>
+    <string name="no_room">"No room for a big folder"</string>
 </resources>
