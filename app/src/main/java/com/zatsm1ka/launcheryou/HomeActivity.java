@@ -329,6 +329,14 @@ public final class HomeActivity extends Activity implements Store.Listener {
     /** The system is still flying a window here after a swipe. */
     private boolean swiped;
 
+    /** @return false when nothing waits: the app is already on its way or here */
+    boolean callOff() {
+        if (next == null) return false;
+        forget();
+        lastLaunch = 0;
+        return true;
+    }
+
     private void forget() {
         if (next != null) home.removeCallbacks(next);
         next = null;

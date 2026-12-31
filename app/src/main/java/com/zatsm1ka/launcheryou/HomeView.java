@@ -826,8 +826,21 @@ final class HomeView extends FrameLayout {
             if (!lost) c.setAlpha(0);
         }
 
+        private final Spring there = new Spring(.16f, 1, 1, v -> stage.invalidate());
+
+        /** The icon is back at once, the picture over it is gone in a moment. */
+        void melt() {
+            if (gone) return;
+            if (cell != null) cell.setAlpha(1);
+            covered = false;
+            there.to(0, 0);
+            back(0);
+        }
+
         void open() {
             opening = true;
+            there.set(1);
+            if (cell != null && !lost) cell.setAlpha(0);
             float speed = spring.speed();
             spring.tune(cfg.opening(), 1);
             spring.to(1, speed);
@@ -870,6 +883,7 @@ final class HomeView extends FrameLayout {
             if (gone) return;
             gone = true;
             spring.stop();
+            there.stop();
             if (cell != null) cell.setAlpha(1);
             flights.remove(this);
             if (flight == this) flight = null;
@@ -885,9 +899,14 @@ final class HomeView extends FrameLayout {
 
         void draw(Canvas c) {
             float v = Math.max(-.14f, Math.min(1, spring.value)), w = getWidth(), h = getHeight(), z = menu ? 1 : away(v);
+            // it belongs to the page or to the menu and is seen only as long as they are
+            float seen = Math.max(0, Math.min(1, there.value)) * Math.max(0, Math.min(1, menu ? drawer.open * 2 - 1 : 1 - drawer.open / .4f));
+            if (seen <= 0) return;
+            int all = seen < 1 ? c.saveLayerAlpha(0, 0, w, h, Math.round(255 * seen)) : 0;
             if (menu && v > 0) c.drawColor(Art.fade(ui.page(), Math.round(130 * v)));
             now.set(w / 2 + (to.left - w / 2) * z, h / 2 + (to.top - h / 2) * z, w / 2 + (to.right - w / 2) * z, h / 2 + (to.bottom - h / 2) * z);
             fly.draw(c, now, w, h, v, lost);
+            if (seen < 1) c.restoreToCount(all);
         }
     }
 
@@ -1010,6 +1029,7 @@ final class HomeView extends FrameLayout {
                     if (spinning) until = android.os.SystemClock.uptimeMillis() + 8000;
                     else spin(true);
                 }
+                swept = false;
                 downX = e.getX();
                 downY = e.getY();
                 if (menu() == null && resize == null && (drawer.open == 0 || drawer.open == 1)) {
@@ -1018,12 +1038,39 @@ final class HomeView extends FrameLayout {
                 }
                 break;
             case MotionEvent.ACTION_MOVE:
+                if (!swept && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) {
+                    swept = true;
+                    sweep();
+                }
                 if (longWaits && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) stopLong();
                 break;
             default:
                 stopLong();
         }
         return super.dispatchTouchEvent(e);
+    }
+
+    /** This finger has already moved. */
+    private boolean swept;
+
+    /** The finger moves the screen while an app is on its way: a start that has not begun is called off, the pictures melt instead of hanging over the menu. */
+    private void sweep() {
+        if (flights.isEmpty() && launch == null) return;
+        if (above != null) {
+            // the app itself is already coming
+            if (!a.callOff()) return;
+            above = null;
+            tapped = null;
+            turn++;
+        }
+        for (Flight f : new ArrayList<>(flights)) f.melt();
+        if (launch != null) {
+            launch.spring.stop();
+            removeView(launch);
+            launch = null;
+            if (hidden != null) hidden.setAlpha(1);
+            hidden = null;
+        }
     }
 
     private void stopLong() {

@@ -9,6 +9,10 @@ on:
       from_run:
         description: 'Опубликовать готовый APK из этой сборки (номер), ничего не собирая'
         default: ''
+      fast:
+        description: 'Только собрать APK и положить в ветку apk, без проверки'
+        type: boolean
+        default: false
       api:
         description: 'Версии Android для проверки'
         default: '[26, 33]'
@@ -83,7 +87,7 @@ jobs:
   # the finished APK alone in the branch "apk", always only the last one: easy to take from a phone
   apk:
     needs: build
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' || inputs.fast }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -103,6 +107,7 @@ jobs:
 
   check:
     needs: build
+    if: ${{ !inputs.fast }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
