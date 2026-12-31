@@ -497,6 +497,8 @@ final class HomeView extends FrameLayout {
     private View hidden;
     /** The icon in the menu it was opened with, null when it was opened from the screen. */
     private Cell tapped;
+    /** The icon or the folder on the screen it was opened from. */
+    private Cell pressed;
 
     /** The menu stays open under the app and is there again on the way back. */
     boolean stays() { return above != null && tapped != null; }
@@ -515,6 +517,7 @@ final class HomeView extends FrameLayout {
             zoom.to(.97f, 0);
         }
         // it will go back to where it was opened: into the menu or to the page
+        pressed = !menu && from instanceof Cell && from.getTag() instanceof Item ? (Cell) from : null;
         tapped = menu && from instanceof Cell ? drawer.cell(app.key, (Cell) from) : null;
         Cell to = tapped != null ? tapped : home(app.key);
         if (tapped != null) drawer.keyboard(false);
@@ -624,6 +627,9 @@ final class HomeView extends FrameLayout {
     /** The icon of this app on the screen now, alone or in a folder. */
     private Cell home(String key) {
         Cell in = null;
+        // the same app may stand here twice: it goes back to where it was opened
+        if (pressed != null && (pressed.getParent() == dock || pressed.getParent() == pages.get(page())) && pressed.getTag() instanceof Item
+                && (" " + ((Item) pressed.getTag()).key + " ").contains(" " + key + " ")) return pressed;
         for (PageView p : new PageView[]{pages.get(page()), dock}) {
             for (int i = 0; i < p.getChildCount(); i++) {
                 Item it = (Item) p.getChildAt(i).getTag();
@@ -1204,6 +1210,7 @@ final class HomeView extends FrameLayout {
         Item parent = null;
         if (folder != null) {
             Cell c = folder.under(downX, downY);
+            android.util.Log.i("LauncherYou", "held in a folder: " + (c == null ? null : c.app == null ? "empty" : c.app.key));
             if (c == null || c.app == null) return;
             found = c;
             one = c.app;

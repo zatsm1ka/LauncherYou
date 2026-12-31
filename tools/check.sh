@@ -130,7 +130,7 @@ PY
   $A shell setprop log.tag.LauncherSlow VERBOSE; $A shell am force-stop $P; $A shell input keyevent 3; sleep 6; film vBig "input tap $((X - Q)) $((Y - Q - 25))"; sleep 3; film vBack "input keyevent 3"; sleep 4; $A shell setprop log.tag.LauncherSlow INFO; $A shell am force-stop $P; $A shell input keyevent 3; sleep 6
   $A shell input tap $((X + Q)) $((Y + Q - 25)); sleep 3; echo "маленькие открыли: $(front)"; shot g3
   # поставить первым
-  long $((W / 2)) $((H * 50 / 100)); shot g4; press "Show first"; sleep 4; shot g5
+  long $((W / 2)) $((H * 50 / 100)); shot g4; $A logcat -d | grep -E "START u0|LauncherYou" | tail -6 | cut -c1-200; if [ -z "$(where "Show first")" ]; then $A shell input keyevent 3; sleep 4; $A shell input keyevent 3; sleep 3; $A shell input tap $((X + Q)) $((Y + Q - 25)); sleep 3; $A shell input swipe $((W / 2 + 60)) $((H * 47 / 100)) $((W / 2 + 60)) $((H * 47 / 100)) 1500; sleep 2; shot g4b; fi; press "Show first"; sleep 4; shot g5; $A shell input keyevent 3; sleep 4; $A shell input keyevent 3; sleep 3
   # девять, перенос папки на иконки, иконка в папку
   long $X $((Y - 25)); shot g6; press "Big: 9 apps"; sleep 3; shot g7
   XY=$(where "Folder Things"); $A shell input draganddrop $XY $((W * 62 / 100)) $((H * 55 / 100)) 3000; sleep 4; echo "папка перенесена: $XY → $(where "Folder Things")"; shot g8

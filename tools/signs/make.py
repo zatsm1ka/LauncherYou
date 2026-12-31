@@ -85,6 +85,9 @@ def sign(name):
 # у сборок из интернета тот же пакет, что у настоящего приложения: здесь всегда берётся значок настоящего
 ONE = {"org.telegram.messenger": "telegram", "org.telegram.messenger.web": "telegram", "com.zhiliaoapp.musically": "tiktok", "com.ss.android.ugc.aweme": "tiktok", "com.spotify.music": "spotify",
        "com.google.android.youtube": "youtube", "com.openai.chatgpt": "chatgpt", "ch.protonmail.android": "proton_mail", "ch.protonvpn.android": "proton_vpn", "com.apple.android.music": "apple_music"}
+# в наборе у календарей число дня, а картинки здесь не меняются каждый день: берётся значок без числа
+for pack in re.findall(r'<calendar\s+component="ComponentInfo\{([\w.]+)/', (src / "app/assets/appfilter.xml").read_text(encoding="utf-8")):
+    ONE.setdefault(pack, "google_calendar" if pack.startswith("com.google.") else "simple_calendar")
 for pack, name in ONE.items():
     packs[pack] = [("", name)]
 
