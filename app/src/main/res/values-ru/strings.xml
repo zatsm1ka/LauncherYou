@@ -320,5 +320,5 @@
     <string name="folder_9">"Большая: 9 приложений"</string>
     <string name="folder_1">"Обычный размер"</string>
     <string name="folder_first">"Поставить первым"</string>
-    <string name="no_room">"Для большой папки нет места"</string>
+    <string name="folder_room">"Для большой папки нет места"</string>
 </resources>

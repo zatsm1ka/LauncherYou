@@ -320,5 +320,5 @@
     <string name="folder_9">"Велика: 9 застосунків"</string>
     <string name="folder_1">"Звичайний розмір"</string>
     <string name="folder_first">"Поставити першим"</string>
-    <string name="no_room">"Для великої папки немає місця"</string>
+    <string name="folder_room">"Для великої папки немає місця"</string>
 </resources>

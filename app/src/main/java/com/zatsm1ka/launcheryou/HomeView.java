@@ -1322,7 +1322,7 @@ final class HomeView extends FrameLayout {
     private void size(Item it, int big) {
         if (big == 0) it.small();
         else if (it.big() == 0 && !grid.grow(store.items, it, page(), 4, 4)) {
-            android.widget.Toast.makeText(a, Str.s(R.string.no_room), android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(a, Str.s(R.string.folder_room), android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         it.widgetId = big;
