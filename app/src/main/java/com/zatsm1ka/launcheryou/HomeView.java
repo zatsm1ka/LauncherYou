@@ -1029,9 +1029,10 @@ final class HomeView extends FrameLayout {
                     if (spinning) until = android.os.SystemClock.uptimeMillis() + 8000;
                     else spin(true);
                 }
-                swept = false;
                 downX = e.getX();
                 downY = e.getY();
+                // from the very bottom it is the way home: the picture turns around and goes into its icon by itself
+                swept = downY > getHeight() - Math.max(bottom, px(36));
                 if (menu() == null && resize == null && (drawer.open == 0 || drawer.open == 1)) {
                     longWaits = true;
                     postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
