@@ -1153,6 +1153,22 @@ public final class SettingsActivity extends Activity {
 
         private float from() { return ui.px(96); }
 
+        private android.graphics.Bitmap rainbow;
+
+        /** Drawn once and then shown as a picture: a gradient of so many colors on every frame is hard on the graphics of some phones. */
+        private android.graphics.Bitmap rainbow(int w, int h) {
+            int[] line = new int[w];
+            for (int i = 0; i < w; i++) line[i] = Tone.of(62, 58, Math.toRadians(359 * Math.max(0, Math.min(1, (i - h / 2f) / (w - h)))));
+            android.graphics.Bitmap flat = android.graphics.Bitmap.createBitmap(line, w, 1, android.graphics.Bitmap.Config.ARGB_8888), out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(out);
+            Path round = new Path();
+            round.addRoundRect(0, 0, w, h, h / 2f, h / 2f, Path.Direction.CW);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new android.graphics.BitmapShader(flat, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP));
+            c.drawPath(round, p);
+            return out;
+        }
+
         private void dot(Canvas c, float x, int color, boolean on) {
             float y = getHeight() / 2f, r = ui.px(15);
             if (on) {
@@ -1176,12 +1192,8 @@ public final class SettingsActivity extends Activity {
             paint.setFakeBoldText(true);
             c.drawText("A", ui.px(22), y + ui.px(5.7f), paint);
             dot(c, ui.px(64), 0xFF8E8E93, hue == 360);
-            int[] all = new int[37];
-            for (int i = 0; i < all.length; i++) all[i] = Tone.of(62, 58, Math.toRadians(i * 359.0 / 36));
-            paint.setColor(0xFF000000);
-            paint.setShader(new android.graphics.LinearGradient(a, 0, b, 0, all, null, android.graphics.Shader.TileMode.CLAMP));
-            c.drawRoundRect(a - h / 2, y - h / 2, b + h / 2, y + h / 2, h / 2, h / 2, paint);
-            paint.setShader(null);
+            if (rainbow == null || rainbow.getWidth() != Math.round(b - a + h)) rainbow = rainbow(Math.round(b - a + h), Math.round(h));
+            c.drawBitmap(rainbow, a - h / 2, y - h / 2, null);
             if (hue < 0 || hue > 359) return;
             float x = a + (b - a) * hue / 359f;
             paint.setColor(ui.p.card);

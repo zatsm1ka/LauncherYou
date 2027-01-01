@@ -162,7 +162,7 @@ if [ "$NEXT" = "true" ]; then
   for G in "Down" "Middle"; do set_; press "Icons"; sleep 2; press "Accent"; sleep 1; find "$G"; press "$G"; sleep 1; $A shell input keyevent 3; sleep 7; shot "b$G"; done
   # библиотека тем
   set_; press "Library of themes"; sleep 8; shot c1; sw 50 80 50 20 500 3; shot c2; press "Use"; sleep 5; shot c3; $A shell input keyevent 3; sleep 8; shot c4
-  $A shell am start -W -n $P/.PresetsActivity >/dev/null; sleep 4; shot c5; find "Sign in with Google"; press "Sign in with Google"; sleep 4; echo "google: $(front)"; shot c6; $A shell input keyevent 3; sleep 4
+  set_; press "Presets"; sleep 4; find "Sign in with Google"; shot c5; press "Sign in with Google"; sleep 4; echo "google: $(front)"; shot c6; $A shell input keyevent 3; sleep 4
   # остров: пример в настройках, потом настоящий
   set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; shot d1; press "Island"; sleep 2; top; press "Show"; for n in 1 2 3 4 5 6; do shot "di$n"; sleep 0.6; done; sleep 9
   press "Always there.*" ; find "New notifications.*"; press "New notifications.*"; sleep 1; find "Always there.*"; press "Always there.*"; sleep 1; shot d2
