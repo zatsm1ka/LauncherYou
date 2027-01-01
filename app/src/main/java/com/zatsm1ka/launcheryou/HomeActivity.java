@@ -92,6 +92,36 @@ public final class HomeActivity extends Activity implements Store.Listener {
     private int blurred = -1;
     /** The screen that is alive now, for a picture of it in a preset. */
     private static java.lang.ref.WeakReference<HomeActivity> alive = new java.lang.ref.WeakReference<>(null);
+    /** Android started it as the home of the phone. It stays one even after another launcher was made the main one. */
+    private boolean homely;
+
+    /** Above another main launcher this screen must be an ordinary window: from a home screen the phone opens no recent apps. */
+    static void plain() {
+        HomeActivity a = alive.get();
+        if (a != null && a.homely && !a.isFinishing() && !a.isDestroyed()) a.finishAndRemoveTask();
+    }
+
+    /** @return true when the window is of the wrong kind now and another one comes instead */
+    private boolean wrong() {
+        if (homely && SwipeService.guest()) {
+            finishAndRemoveTask();
+            SwipeService.open();
+            return true;
+        }
+        // and back: the main one again, the phone starts it anew as its home
+        if (!homely && getIntent() != null && getIntent().getBooleanExtra("guest", false) && WelcomeActivity.main(this)) {
+            finishAndRemoveTask();
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) SwipeService.calm();
+        return super.dispatchTouchEvent(e);
+    }
+
     /** A widget another app asks to put here. */
     static LauncherApps.PinItemRequest pin;
 
@@ -99,6 +129,10 @@ public final class HomeActivity extends Activity implements Store.Listener {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Spring.pace = Log.isLoggable("LauncherSlow", Log.VERBOSE) ? 8 : 1;
+        homely = getIntent() != null && getIntent().hasCategory(Intent.CATEGORY_HOME);
+        // the screen of the other kind is of no use any more, see SwipeService.open()
+        HomeActivity old = alive.get();
+        if (old != null && old != this && old.homely != homely && !old.isFinishing() && !old.isDestroyed()) old.finishAndRemoveTask();
         store = Store.get(this);
         widgets = AppWidgetManager.getInstance(this);
         host = new AppWidgetHost(this, 1024);
@@ -171,10 +205,12 @@ public final class HomeActivity extends Activity implements Store.Listener {
         away = true;
         forget();
         swiped = false;
-        store.awake(false);
-        Dots.changed = null;
         unregisterReceiver(saver);
         home.rest();
+        // the rest belongs to the new screen already
+        if (alive.get() != this) return;
+        store.awake(false);
+        Dots.changed = null;
         try {
             host.stopListening();
         } catch (RuntimeException e) {
@@ -185,6 +221,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (wrong()) return;
         if (!state.equals(state())) {
             store.rescan();
             show();

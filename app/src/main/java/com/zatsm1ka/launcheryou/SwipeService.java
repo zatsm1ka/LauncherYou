@@ -138,12 +138,36 @@ public final class SwipeService extends AccessibilityService implements SharedPr
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (Log.isLoggable("LauncherRelay", Log.VERBOSE)) Log.v("LauncherRelay", "ours: " + (front.get() != null) + " " + e);
-        if (host.isEmpty() || e.getPackageName() == null || !host.contentEquals(e.getPackageName()) || front.get() != null) return;
+        if (host.isEmpty() || e.getPackageName() == null || !host.contentEquals(e.getPackageName())) return;
+        // a part of its screen has gone, that says nothing
+        if (Build.VERSION.SDK_INT >= 28 && (e.getContentChangeTypes() & GONE) != 0) return;
+        calm();
         // the recent apps of Xiaomi and others live in the same app: they stay
         String what = (e.getClassName() + " " + e.getText() + " " + e.getContentDescription()).toLowerCase(java.util.Locale.ROOT);
         if (what.matches("(?s).*(recent|overview|taskview|недавн|останні|dialog|popup|toast).*")) return;
+        if (front.get() == null) open();
+        // the end of the swipe sometimes puts the main launcher on top once more
+        late.postDelayed(again, 400);
+        late.postDelayed(again, 1000);
+    }
+
+    /** AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED */
+    private static final int GONE = 0x20;
+
+    private final android.os.Handler late = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable again = () -> { if (front.get() == null) open(); };
+
+    /** The screen is touched: whatever opens now, the user has opened it. */
+    static void calm() { if (on != null) on.late.removeCallbacks(on.again); }
+
+    /** Another launcher is the main one and hands over to this one. */
+    static boolean guest() { return on != null && Cfg.load(on).relay && !other(on).isEmpty(); }
+
+    static void open() {
+        if (on == null) return;
+        HomeActivity.plain();
         try {
-            startActivity(new android.content.Intent(this, HomeActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            on.startActivity(new android.content.Intent(on, HomeActivity.class).putExtra("guest", true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));
         } catch (RuntimeException x) {
             Log.i("LauncherYou", "relay", x);
         }
@@ -155,6 +179,7 @@ public final class SwipeService extends AccessibilityService implements SharedPr
     @Override
     public void onDestroy() {
         if (on == this) on = null;
+        late.removeCallbacks(again);
         buttons(true);
         if (windows != null) {
             Cfg.prefs(this).unregisterOnSharedPreferenceChangeListener(this);

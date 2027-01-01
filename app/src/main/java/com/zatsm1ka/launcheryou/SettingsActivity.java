@@ -282,12 +282,14 @@ public final class SettingsActivity extends Activity {
         ui.head(body, Str.s(R.string.swipes));
         LinearLayout card = ui.card(body);
         ui.text(card, Str.s(R.string.swipes_what));
-        space(card);
-        ui.chips(card, new String[]{Str.s(R.string.way_ours), Str.s(R.string.way_phone)}, c.relay ? 1 : 0, n -> {
-            yes("relay", n);
-            again();
-        });
-        ui.hint(card, Str.s(c.relay ? R.string.way_phone2 : R.string.way_ours2));
+        if (Build.VERSION.SDK_INT >= 31) {
+            space(card);
+            ui.chips(card, new String[]{Str.s(R.string.way_ours), Str.s(R.string.way_phone)}, c.relay ? 1 : 0, n -> {
+                yes("relay", n);
+                again();
+            });
+            ui.hint(card, Str.s(c.relay ? R.string.way_phone2 : R.string.way_ours2));
+        }
         if (c.relay) {
             String other = SwipeService.other(this);
             ui.hint(card, other.isEmpty() ? Str.s(R.string.relay_choose) : Str.s(R.string.relay_host_) + label(other));

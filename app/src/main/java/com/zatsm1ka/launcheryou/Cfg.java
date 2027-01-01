@@ -86,7 +86,8 @@ final class Cfg {
         islandMusic = yes(p, "islandMusic", true);
         islandNotes = yes(p, "islandNotes", false);
         islandCharge = yes(p, "islandCharge", true);
-        relay = yes(p, "relay", false);
+        // before Android 12 the system holds every start back for five seconds after "home"
+        relay = android.os.Build.VERSION.SDK_INT >= 31 && yes(p, "relay", false);
         drawerCols = num(p, "drawerCols", wide ? 7 : 4, 3, MOST);
         back = num(p, "back", TINT, 0, 2);
         motion = num(p, "motion", 1, 0, 2);

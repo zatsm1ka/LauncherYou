@@ -165,6 +165,10 @@ if [ "$RELAY" = "true" ]; then
     say "$WAY card"; $A shell input tap $X $((H / 2)); sleep 4; echo "впереди: $(front)"; shot "${WAY}Card"
     app; say "$WAY film"; film "v$WAY" "$HOME_"
   done
+  $A shell dumpsys activity activities | grep -E "Task\{.*launcheryou" | cut -c1-200 | head -5
+  # снова главный: система заводит домашний экран заново, виджеты и меню живы
+  $A shell cmd package set-home-activity $P/.HomeActivity; say "main again"; for n in 1 2 3; do app; $A shell "$HOME_"; sleep 4; echo "впереди: $(front)"; done; shot mainAgain; sw 50 70 50 25 250 3; shot mainMenu
+  $A shell dumpsys activity activities | grep -E "Task\{.*launcheryou" | cut -c1-200 | head -5
   $A logcat -d | grep -E "LauncherYou *:|LauncherRelay" | cut -c1-420
   finish 0
 fi
