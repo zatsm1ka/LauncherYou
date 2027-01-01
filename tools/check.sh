@@ -157,7 +157,7 @@ if [ "$RELAY" = "true" ]; then
   for WAY in buttons swipes; do
     if [ $WAY = swipes ]; then [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ] || break; $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 10; fi
     X=$((W / 2)); Y=$((H - 5)); M=$((H * 62 / 100))
-    if [ $WAY = swipes ]; then HOME_="input swipe $X $Y $X $((H * 50 / 100)) 200"; LATE="input motionevent DOWN $X $Y; for i in 95 90 85 80 75 70 66 63 62; do input motionevent MOVE $X \$(($H * \$i / 100)); done; sleep 1; input motionevent MOVE $X $((M + 2)); sleep 1; input motionevent UP $X $((M + 2))"; else HOME_="input keyevent 3"; LATE="input keyevent 187"; fi
+    if [ $WAY = swipes ]; then HOME_="input swipe $X $Y $X $((H * 45 / 100)) 250"; LATE="input motionevent DOWN $X $Y; for i in 95 90 85 80 75 70 66 63 62; do input motionevent MOVE $X \$(($H * \$i / 100)); done; sleep 1; input motionevent MOVE $X $((M + 2)); sleep 1; input motionevent UP $X $((M + 2))"; else HOME_="input keyevent 3"; LATE="input keyevent 187"; fi
     for n in 1 2 3; do app; say "$WAY home $n"; $A shell "$HOME_"; sleep 4; echo "впереди: $(front)"; done; shot "${WAY}Home"
     for n in 1 2; do app; say "$WAY recents $n"; $A shell "$LATE"; sleep 4; echo "впереди: $(front)"; shot "${WAY}Late$n"; done
     say "$WAY home from recents"; $A shell "$HOME_"; sleep 4; echo "впереди: $(front)"; shot "${WAY}Back"

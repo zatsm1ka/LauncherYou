@@ -434,6 +434,6 @@
     <string name="buttons_self">"Put the buttons away by itself"</string>
     <string name="buttons_self2">"While the swipes work. If they stop, the buttons come back"</string>
     <string name="buttons_once">"Allow once, then the launcher does it"</string>
-    <string name="news_12">"• The drop is smooth, apps close without blinking\n• Island and peninsula: music, charging, notifications\n• Quick buttons in the menu of an icon and of the empty screen\n• Gradients, own shapes, own pictures, fonts and colors of names\n• Library of themes and presets in Google\n• Swipe between folders in the app menu\n• Phone gestures on Xiaomi, Tecno and Infinix (beta)"</string>
+    <string name="news_12">"• The drop is smooth, apps close without blinking\n• Island and peninsula: music, charging, notifications\n• Quick buttons in the menu of an icon and of the empty screen\n• Gradients, own shapes, own pictures, fonts and colors of names\n• Library of themes and presets in Google\n• Swipe between folders in the app menu\n• Phone gestures on Xiaomi, Tecno and Infinix (beta, Android 12+)"</string>
     <string name="cloud_none">"This phone has no Google services, so signing in is not possible"</string>
 </resources>
