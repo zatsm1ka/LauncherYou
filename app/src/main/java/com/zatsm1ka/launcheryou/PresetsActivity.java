@@ -228,7 +228,11 @@ public final class PresetsActivity extends Activity {
         super.onActivityResult(code, result, data);
         if (code == ACCOUNT) {
             String who = result == RESULT_OK && data != null ? data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME) : null;
-            if (who == null) return;
+            if (who == null) {
+                // the system window closes by itself and silently on a phone without Google
+                if (!Cloud.here(this)) say(Str.s(R.string.cloud_none));
+                return;
+            }
             Cloud.account(this, who);
             again(scroll.getScrollY());
             // what was saved on another phone comes at once

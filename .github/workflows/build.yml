@@ -33,6 +33,10 @@ on:
         type: boolean
         default: false
 
+      relay:
+        description: Only the gestures of the phone with another main launcher
+        type: boolean
+        default: false
       next:
         description: 'Проверить только новое в 1.2'
         type: boolean
@@ -139,6 +143,7 @@ jobs:
           FRESH: ${{ inputs.fresh }}
           BIG: ${{ inputs.big }}
           NEXT: ${{ inputs.next }}
+          RELAY: ${{ inputs.relay }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64

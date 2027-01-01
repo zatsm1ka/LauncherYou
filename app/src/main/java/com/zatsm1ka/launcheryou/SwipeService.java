@@ -137,6 +137,7 @@ public final class SwipeService extends AccessibilityService implements SharedPr
     /** The swipe home has brought the main launcher: this one takes its place at once. */
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (Log.isLoggable("LauncherRelay", Log.VERBOSE)) Log.v("LauncherRelay", "ours: " + (front.get() != null) + " " + e);
         if (host.isEmpty() || e.getPackageName() == null || !host.contentEquals(e.getPackageName()) || front.get() != null) return;
         // the recent apps of Xiaomi and others live in the same app: they stay
         String what = (e.getClassName() + " " + e.getText() + " " + e.getContentDescription()).toLowerCase(java.util.Locale.ROOT);

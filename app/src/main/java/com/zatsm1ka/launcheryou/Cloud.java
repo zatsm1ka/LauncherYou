@@ -45,6 +45,12 @@ final class Cloud {
 
     static String account(Context c) { return Cfg.state(c).getString("cloud", ""); }
 
+    /** Does this phone know Google accounts at all? */
+    static boolean here(Context c) {
+        for (android.accounts.AuthenticatorDescription d : AccountManager.get(c).getAuthenticatorTypes()) if (d.type.equals("com.google")) return true;
+        return false;
+    }
+
     static Intent choose() { return AccountManager.newChooseAccountIntent(null, null, new String[]{"com.google"}, null, null, null, null); }
 
     static void account(Context c, String name) { Cfg.state(c).edit().putString("cloud", name).apply(); }

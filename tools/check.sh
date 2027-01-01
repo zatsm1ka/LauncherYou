@@ -145,6 +145,29 @@ PY
   $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; find "Ready signs"; press "Ready signs"; sleep 2; top; press "Back"; sleep 2; find "About"; press "About.*"; sleep 2; shot g18
   finish 0
 fi
+if [ "$RELAY" = "true" ]; then
+  which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+  front() { $A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity' | grep -oE '[a-z0-9.]+/[A-Za-z0-9._]+'; }
+  say() { $A shell log -t LauncherYou "'== $1'"; echo "== $1"; }
+  app() { $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 4; }
+  SV="$P/$P"; $A shell setprop log.tag.LauncherRelay VERBOSE
+  OLD=$($A shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep / | grep -v launcheryou | grep -v FallbackHome | head -1 | tr -d ' \r'); echo "родной лаунчер: $OLD"
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; find "Gestures"; press "Gestures"; sleep 2; find "Swipes instead of buttons"; press "Swipes instead of buttons"; sleep 2; press "Phone gestures"; sleep 2
+  $A shell cmd package set-home-activity $OLD; $A shell settings put secure enabled_accessibility_services $SV.SwipeService; $A shell settings put secure accessibility_enabled 1; sleep 5
+  for WAY in buttons swipes; do
+    if [ $WAY = swipes ]; then [ "$($A shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ] || break; $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 10; fi
+    X=$((W / 2)); Y=$((H - 5)); M=$((H * 62 / 100))
+    if [ $WAY = swipes ]; then HOME_="input swipe $X $Y $X $((H * 50 / 100)) 200"; LATE="input motionevent DOWN $X $Y; for i in 95 90 85 80 75 70 66 63 62; do input motionevent MOVE $X \$(($H * \$i / 100)); done; sleep 1; input motionevent MOVE $X $((M + 2)); sleep 1; input motionevent UP $X $((M + 2))"; else HOME_="input keyevent 3"; LATE="input keyevent 187"; fi
+    for n in 1 2 3; do app; say "$WAY home $n"; $A shell "$HOME_"; sleep 4; echo "впереди: $(front)"; done; shot "${WAY}Home"
+    for n in 1 2; do app; say "$WAY recents $n"; $A shell "$LATE"; sleep 4; echo "впереди: $(front)"; shot "${WAY}Late$n"; done
+    say "$WAY home from recents"; $A shell "$HOME_"; sleep 4; echo "впереди: $(front)"; shot "${WAY}Back"
+    say "$WAY recents from home"; $A shell "$LATE"; sleep 4; echo "впереди: $(front)"; shot "${WAY}Over"
+    say "$WAY card"; $A shell input tap $X $((H / 2)); sleep 4; echo "впереди: $(front)"; shot "${WAY}Card"
+    app; say "$WAY film"; film "v$WAY" "$HOME_"
+  done
+  $A logcat -d | grep -E "LauncherYou *:|LauncherRelay" | cut -c1-420
+  finish 0
+fi
 if [ "$NEXT" = "true" ]; then
   which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
   front() { $A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity' | grep -oE '[a-z0-9.]+/[A-Za-z0-9._]+'; }
