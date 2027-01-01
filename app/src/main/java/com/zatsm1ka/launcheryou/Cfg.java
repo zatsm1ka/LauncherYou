@@ -11,6 +11,19 @@ final class Cfg {
     static final int BLUR = 0, TINT = 1, SOLID = 2;
 
     final int cols, rows, dock, side, icon, text, shape, drawerCols, back, motion;
+    /** The user's own plates, see Art.own. */
+    final String shapes;
+    /** A second color on the plates: 0 none, 1 across, 2 down, 3 from the middle; its hue, -1 a neighbour of the first one. */
+    final int grad, gradHue;
+    /** Names of the apps: the typeface, see FONTS, and a hue, -1 for the usual one. */
+    final int font, textHue;
+    /** Round buttons in the menus of an app and of the empty screen, one bit for each, see Quick. */
+    final int quickApp, quickDesk;
+    /** The black pill above everything: 0 none, 1 an island, 2 a peninsula. */
+    final int island, islandWide, islandDown;
+    final boolean islandIdle, islandMusic, islandNotes, islandCharge;
+    /** The swipes of the phone itself stay: its own launcher remains the main one and hands over to this one. */
+    final boolean relay;
     /** How apps open and close, see Fly. */
     final int open;
     /** Their speed: 1 as it is thought out, .5 half, 2 twice. */
@@ -58,7 +71,22 @@ final class Cfg {
         side = num(p, "side", wide ? 40 : 14, 0, 40);
         icon = num(p, "icon", wide ? 120 : 100, 60, 160);
         text = num(p, "text", wide ? 14 : 13, 10, 20);
-        shape = num(p, "shape", 0, 0, Art.SHAPES - 1);
+        shapes = word(p, "shapes");
+        shape = num(p, "shape", 0, 0, Art.SHAPES - 1 + Art.own(shapes).length);
+        grad = num(p, "grad", 0, 0, 3);
+        gradHue = num(p, "gradHue", -1, -1, 360);
+        font = num(p, "font", 0, 0, FONTS.length - 1);
+        textHue = num(p, "textHue", -1, -1, 360);
+        quickApp = num(p, "quickApp", Quick.APP, 0, 0x3FF);
+        quickDesk = num(p, "quickDesk", Quick.DESK, 0, 0x3FF);
+        island = num(p, "island", 0, 0, 2);
+        islandWide = num(p, "islandWide", 20, 0, 100);
+        islandDown = num(p, "islandDown", 0, 0, 40);
+        islandIdle = yes(p, "islandIdle", false);
+        islandMusic = yes(p, "islandMusic", true);
+        islandNotes = yes(p, "islandNotes", false);
+        islandCharge = yes(p, "islandCharge", true);
+        relay = yes(p, "relay", false);
         drawerCols = num(p, "drawerCols", wide ? 7 : 4, 3, MOST);
         back = num(p, "back", TINT, 0, 2);
         motion = num(p, "motion", 1, 0, 2);
@@ -121,6 +149,12 @@ final class Cfg {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("launcher", Context.MODE_PRIVATE); }
 
+    private static final String[] FONTS = {"sans-serif-medium", "sans-serif", "sans-serif-black", "sans-serif-condensed", "serif", "monospace", "casual", "cursive"};
+
+    android.graphics.Typeface face() { return face(font); }
+
+    static android.graphics.Typeface face(int n) { return android.graphics.Typeface.create(FONTS[n], n == 4 || n == 5 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL); }
+
     /** Most columns there may be. */
     static final int MOST = 10;
 
@@ -131,9 +165,36 @@ final class Cfg {
 
     static int hue(Context c) { return num(prefs(c), "hue", -1, -1, 360); }
 
+    /** Grows with every change of the settings. */
+    static volatile int version;
+    private static volatile Cfg last;
+    private static volatile int lastOf = -1;
+    /** Kept here: the system itself holds listeners only weakly. */
+    private static final SharedPreferences.OnSharedPreferenceChangeListener CHANGED = (p, key) -> version++;
+
+    /** Once, before everything else. */
+    static void listen(Context c) { prefs(c).registerOnSharedPreferenceChangeListener(CHANGED); }
+
+    /** The settings are read again only after they have changed: this is asked in the middle of movements. */
     static Cfg load(Context c) {
         SharedPreferences p = prefs(c);
-        return new Cfg(p, yes(p, "saver", false) && ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).isPowerSaveMode(), wide(c));
+        boolean saving = yes(p, "saver", false) && ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).isPowerSaveMode(), wide = wide(c);
+        int now = version * 4 + (saving ? 2 : 0) + (wide ? 1 : 0);
+        if (lastOf == now) return last;
+        Cfg made = new Cfg(p, saving, wide);
+        synchronized (Cfg.class) {
+            last = made;
+            lastOf = now;
+        }
+        return made;
+    }
+
+    /** Two or three gigabytes of memory: no luxury behind the movements. */
+    static boolean weak(Context c) {
+        android.app.ActivityManager m = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo i = new android.app.ActivityManager.MemoryInfo();
+        m.getMemoryInfo(i);
+        return m.isLowRamDevice() || i.totalMem < 3500L * 1024 * 1024;
     }
 
     static String word(SharedPreferences p, String key) {
@@ -177,8 +238,9 @@ final class Cfg {
             String v = line.substring(n + 1).trim();
             if (v.equals("true") || v.equals("false")) e.putBoolean(line.substring(0, n), v.equals("true"));
             else if (v.matches("-?[0-9]{1,6}")) e.putInt(line.substring(0, n), Integer.parseInt(v));
-            else if (line.substring(0, n).matches("pack|tap2App|downApp") && v.matches(WORD)) e.putString(line.substring(0, n), v);
+            else if (line.substring(0, n).matches("pack|tap2App|downApp|shapes") && v.matches(WORD)) e.putString(line.substring(0, n), v);
         }
         e.apply();
+        version++;
     }
 }

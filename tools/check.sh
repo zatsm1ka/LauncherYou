@@ -77,7 +77,7 @@ if [ "$FRESH" = "true" ]; then
   XY=$(where "Settings"); $A shell input draganddrop $XY $((W * 88 / 100)) $((H * 89 / 100)) 3000; sleep 3; echo "в док: Settings $(many Settings), было $XY, стало $(where Settings)"; shot n1
   XY=$(where "Settings"); $A shell input draganddrop $XY $((W * 40 / 100)) $((H * 45 / 100)) 3000; sleep 3; echo "из дока: Settings $(many Settings), теперь $(where Settings)"; shot n2
   # системное приложение удалить нельзя
-  XY=$(where "Settings"); $A shell input swipe $XY $XY 900; sleep 2; echo "меню Settings, «удалить»: [$(where "Uninstall.*")]"; shot n3; $A shell input keyevent 4; sleep 2
+  XY=$(where "Settings"); $A shell input swipe $XY $XY 900; sleep 2; echo "меню Settings, «удалить»: [$(where "Delete")]"; shot n3; $A shell input keyevent 4; sleep 2
   # отступ дока, форма, кружение
   $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Icons"; sleep 2; press "Theme"; sleep 1; find "Cookie"; press "Cookie"; sleep 1; find "Always"; press "Always"; sleep 1; shot n4; find "Detailed sign.*"; $A shell input keyevent 4; sleep 2
   top; press "Grid"; sleep 2; find "Room under the dock"; sw 50 70 50 45 500 1; XY=$(where "Room under the dock"); echo "отступ: $XY"; [ -n "$XY" ] && $A shell input tap $((W / 2)) $((${XY#* } + H * 5 / 100)); sleep 1; shot n5; $A shell input keyevent 3; sleep 6; film vspin "sleep 1.5"; shot n6
@@ -145,6 +145,55 @@ PY
   $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; find "Ready signs"; press "Ready signs"; sleep 2; top; press "Back"; sleep 2; find "About"; press "About.*"; sleep 2; shot g18
   finish 0
 fi
+if [ "$NEXT" = "true" ]; then
+  which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+  front() { $A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity' | grep -oE '[a-z0-9.]+/[A-Za-z0-9._]+'; }
+  set_() { $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; for n in 1 2 3; do [ -n "$(where "Presets")" ] && break; press "Back"; sleep 2; top; done; }
+  long() { $A shell input swipe $1 $2 $1 $2 900; sleep 2; }
+  API=$($A shell getprop ro.build.version.sdk | tr -d '\r'); SV="$P/$P"
+  # круглые кнопки
+  hold 50 45; shot a1; press "Volume"; sleep 2; echo "звук, впереди: $(front)"; shot a2; sleep 3; hold 50 45; press "Wi.Fi"; sleep 3; echo "вайфай: $(front)"; $A shell input keyevent 3; sleep 4
+  long $(where "Camera"); shot a3; press "Info"; sleep 4; echo "инфо: $(front)"; $A shell input keyevent 3; sleep 4
+  long $(where "Camera"); press "Icon"; sleep 4; shot a4; find "Choose a picture"; shot a5; $A shell input keyevent 3; sleep 4
+  set_; find "Quick buttons"; press "Quick buttons"; sleep 3; shot a6; press "Share.*"; sleep 1; press "Hide.*"; sleep 1; $A shell input keyevent 3; sleep 5; long $(where "Camera"); shot a7; $A shell input keyevent 4; sleep 2
+  # градиент, текст, своя форма
+  set_; press "Icons"; sleep 2; press "Theme"; sleep 1; find "Across"; press "Across"; sleep 2; shot b1; find "Serif"; press "Serif"; sleep 1; XY=$(where "Text color"); [ -n "$XY" ] && $A shell input tap $((W * 70 / 100)) $((${XY#* } + H * 5 / 100)); sleep 1; shot b2
+  find "\\+ Own shape"; press "\\+ Own shape"; sleep 3; shot b3; $A shell input tap $((W * 40 / 100)) $((H * 60 / 100)); sleep 1; find "Save"; press "Save"; sleep 3; shot b4; $A shell input keyevent 3; sleep 8; shot b5; sw 50 70 50 25 250 4; shot b6; $A shell input keyevent 3; sleep 3
+  for G in "Down" "Middle"; do set_; press "Icons"; sleep 2; press "Accent"; sleep 1; find "$G"; press "$G"; sleep 1; $A shell input keyevent 3; sleep 7; shot "b$G"; done
+  # библиотека тем
+  set_; press "Library of themes"; sleep 8; shot c1; sw 50 80 50 20 500 3; shot c2; press "Use"; sleep 5; shot c3; $A shell input keyevent 3; sleep 8; shot c4
+  $A shell am start -W -n $P/.PresetsActivity >/dev/null; sleep 4; shot c5; find "Sign in with Google"; press "Sign in with Google"; sleep 4; echo "google: $(front)"; shot c6; $A shell input keyevent 3; sleep 4
+  # остров: пример в настройках, потом настоящий
+  set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; shot d1; press "Island"; sleep 2; top; press "Show"; for n in 1 2 3 4 5 6; do shot "di$n"; sleep 0.6; done; sleep 9
+  press "Always there.*" ; find "New notifications.*"; press "New notifications.*"; sleep 1; find "Always there.*"; press "Always there.*"; sleep 1; shot d2
+  $A shell cmd notification allow_listener $P/$P.Dots; $A shell settings put secure enabled_accessibility_services $SV.IslandService; $A shell settings put secure accessibility_enabled 1; sleep 5; $A shell input keyevent 3; sleep 4; shot d3
+  $A shell dumpsys battery unplug; sleep 3; $A shell "dumpsys battery set level 64; dumpsys battery set ac 1; sleep 1.2; screencap -p /sdcard/d4.png"; $A exec-out cat /sdcard/d4.png > s.png; shot2 d4; $A shell dumpsys battery reset; sleep 5
+  $A shell "cmd notification post -t Masha tag 'Hello from the island'; sleep 1.5; screencap -p /sdcard/d5.png"; $A exec-out cat /sdcard/d5.png > s.png; shot2 d5; sleep 5; shot d6
+  $A shell dumpsys window windows | grep -A45 -iE "Window #.*launcheryou" | grep -iE "Window #|frame=|mFrame|touchable|mViewVisibility" | cut -c1-200 | head -12
+  $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 4; film vIsle "cmd notification post -t Petya tag2 'One more'"; shot d7
+  set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Peninsula"; sleep 3; $A shell input keyevent 3; sleep 4; shot d8; $A shell "cmd notification post -t Olya tag3 'Peninsula'; sleep 1.5; screencap -p /sdcard/d9.png"; $A exec-out cat /sdcard/d9.png > s.png; shot2 d9
+  set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Off"; sleep 2; $A shell settings put secure enabled_accessibility_services "''"; $A shell input keyevent 3; sleep 4
+  # свайп между папками в меню
+  set_; find "Menu folders"; press "Menu folders"; sleep 3; shot e1; $A shell input keyevent 3; sleep 3; sw 50 70 50 25 250 3; shot e2; press "New folder|\\+ New folder"; sleep 3; press "Folder name"; sleep 1; $A shell input text "Mine"; sleep 1; $A shell input keyevent 111; sleep 1; for n in "Clock" "Settings" "Files"; do press "$n: off"; sleep 1; done; for n in 1 2 3; do [ -n "$(where "Apps in the folder")" ] && { $A shell input keyevent 4; sleep 3; }; done; [ -z "$(where "Mine")" ] && sw 50 70 50 25 250 3
+  film vShelf "input swipe $((W * 85 / 100)) $((H * 60 / 100)) $((W * 15 / 100)) $((H * 60 / 100)) 400"; shot e3; echo "после свайпа: часы $(where Clock), камера $(where Camera)"; sw 15 60 85 60 300 3; shot e4; sw 60 60 45 60 700 2; shot e5; sw 85 60 15 60 120 0; sw 15 60 85 60 120 0; sw 85 60 15 60 120 3; shot e6; $A shell input keyevent 3; sleep 3
+  # системные жесты, закрытие приложения: с экрана, из меню, и когда иконки на странице нет
+  if [ "$API" -ge 30 ]; then
+    $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 8; $A shell input keyevent 3; sleep 4; UPS="input swipe $((W / 2)) $((H - 5)) $((W / 2)) $((H * 55 / 100)) 250"; echo "жесты: $($A shell settings get secure navigation_mode)"
+    $A shell input tap $(where "Camera"); sleep 6; film gHome "$UPS"; shot f1
+    sw 50 70 50 25 250 3; M=$(where "Clock|Files"); $A shell input tap $M; sleep 6; film gMenu "$UPS"; shot f2; echo "меню открыто: [$(where "Find an app")]"; $A shell input keyevent 3; sleep 3; shot f3
+    $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 4; film gLost "$UPS"; shot f4
+    C=$(where "Camera"); film gFast "input tap $C; sleep 0.35; $UPS; sleep 0.3; input tap $C; sleep 0.8; $UPS"; shot f5
+    $A shell cmd overlay disable com.android.internal.systemui.navbar.gestural; sleep 6
+  fi
+  # жесты телефона: главный лаунчер другой, а этот открывается поверх
+  OLD=$($A shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep / | grep -v launcheryou | grep -v FallbackHome | head -1 | tr -d ' \r'); echo "родной лаунчер: $OLD"
+  set_; find "Gestures"; press "Gestures"; sleep 2; find "Swipes instead of buttons"; press "Swipes instead of buttons"; sleep 2; press "Phone gestures"; sleep 2; shot h1
+  $A shell cmd package set-home-activity $OLD; $A shell settings put secure enabled_accessibility_services $SV.SwipeService; $A shell settings put secure accessibility_enabled 1; sleep 5; $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 3
+  for n in 1 2 3; do $A shell input keyevent 3; sleep 4; echo "домой $n, впереди: $(front)"; $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 3; done; $A shell input keyevent 3; sleep 4; shot h2
+  $A shell input keyevent 187; sleep 4; echo "недавние: $(front)"; shot h3; $A shell input keyevent 3; sleep 3
+  $A shell settings put secure enabled_accessibility_services "''"; $A shell cmd package set-home-activity $P/.HomeActivity; $A shell input keyevent 3; sleep 4; shot h4
+  finish 0
+fi
 if [ "$MOVES" = "true" ]; then
   which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
   # всё в 8 раз медленнее: эмулятор успевает нарисовать каждый кадр
@@ -183,7 +232,7 @@ D1=$(where "Settings"); D2=$(where "Gallery|Photos"); echo "папка: $D1 → 
 $A shell input draganddrop $D1 $D2 1800; sleep 3; shot folder1
 press "Folder .*"; sleep 2; shot folder2; $A shell input keyevent 4; sleep 2
 hold $((${D2% *} * 100 / W)) $((${D2#* } * 100 / H)); shot itemmenu; $A shell input keyevent 4; sleep 1
-XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Edit icon"; sleep 3; press "Accent"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
+XY=$(where "Camera"); [ -n "$XY" ] && { $A shell input swipe $XY $XY 900; sleep 2; press "Icon"; sleep 3; press "Accent"; sleep 1; shot fix; $A shell input keyevent 4; sleep 2; }
 $A shell am start -W -n $P/.SettingsActivity; sleep 3; shot settings1; sw 50 80 50 25 500 2; shot settings2; sw 50 25 50 90 300 2
 press "Icons"; sleep 2; shot icons; press "Accent"; sleep 2; shot icons2; press "Theme"; sleep 2; shot icons3; find "Cookie"; for F in "Clover" "Diamond" "No plate"; do find "$F"; press "$F"; sleep 2; $A shell input keyevent 3; sleep 6; shot "s${F:0:2}"; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 2; done; $A shell input keyevent 3; sleep 6; shot bare; sw 50 70 50 25 250 3; shot bare2; $A shell input keyevent 3; sleep 2; $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; find "Cookie"; press "Cookie"; sleep 1; $A shell input keyevent 4; sleep 2
 press "Grid"; sleep 2; shot grid; press "Rows: more"; press "Menu"; sleep 2; shot grid2; press "Back"; sleep 1

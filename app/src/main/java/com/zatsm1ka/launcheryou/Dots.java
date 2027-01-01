@@ -12,7 +12,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Which apps have something new. Only their names are taken; texts of notifications are never read or kept. */
+/** Which apps have something new. Only their names are taken. The text of a notification is read only when the island is told to show it, and is never kept. */
 public final class Dots extends NotificationListenerService {
     /** Told on the main thread when the set of apps changes. */
     static Runnable changed;
@@ -32,7 +32,8 @@ public final class Dots extends NotificationListenerService {
 
     @Override
     public void onListenerConnected() {
-        if (!Cfg.load(this).dots) {
+        IslandService.again();
+        if (!Cfg.load(this).dots && !notes()) {
             // switched off here: then nothing is received at all
             requestUnbind();
             return;
@@ -60,8 +61,33 @@ public final class Dots extends NotificationListenerService {
             if (ALL.remove(n.getKey()) != null) tell();
             return;
         }
+        boolean had = ALL.containsKey(n.getKey());
         add(n);
         tell();
+        if (notes() && !had) show(n);
+    }
+
+    private boolean notes() {
+        Cfg c = Cfg.load(this);
+        return c.island > 0 && c.islandNotes;
+    }
+
+    /** One new notification for the island: only those the phone itself would sound for. */
+    private void show(StatusBarNotification n) {
+        Notification x = n.getNotification();
+        Ranking r = new Ranking();
+        RankingMap all = getCurrentRanking();
+        if ((x.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || n.getPackageName().equals(getPackageName())) return;
+        if (all != null && all.getRanking(n.getKey(), r) && (r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT || !r.matchesInterruptionFilter())) return;
+        CharSequence title = x.extras.getCharSequence(Notification.EXTRA_TITLE), words = x.extras.getCharSequence(Notification.EXTRA_TEXT);
+        if (title == null && words == null) return;
+        android.graphics.drawable.Drawable icon = null;
+        try {
+            icon = getPackageManager().getApplicationIcon(n.getPackageName());
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            // an app of another profile
+        }
+        IslandService.note(title == null ? "" : title.toString(), words == null ? "" : words.toString().replace('\n', ' '), icon, x.contentIntent);
     }
 
     @Override

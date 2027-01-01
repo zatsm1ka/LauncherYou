@@ -24,7 +24,13 @@ final class Picture {
         }
         // the corners of a diamond leave less room
         float room = shape == Art.DIAMOND ? .8f : 1;
-        Bitmap full = kind == Fix.OWN ? own(d, size, fix, p, room) : colored(d, sign, size, fix, plate, glyph, room, false);
+        Bitmap full = kind == Fix.OWN ? own(d, size, fix, p, room) : colored(d, sign, size, fix, plate, glyph, room, p.grad == 0 ? null : flow(p.grad, size, plate, kind == Fix.ACCENT ? p.primary3 : p.card3));
+        if (kind == Fix.OWN && p.grad > 0) {
+            // a picture of its own only gets a breath of the color, from nothing to a third
+            Paint over = new Paint();
+            over.setShader(flow(p.grad, size, p.primary3 & 0xFFFFFF, Art.fade(p.primary3, 120)));
+            new Canvas(full).drawRect(0, 0, size, size, over);
+        }
         Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         paint.setShader(new BitmapShader(full, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
@@ -33,12 +39,18 @@ final class Picture {
         return out;
     }
 
+    /** From one color to the other: 1 across, 2 down, 3 from the middle. */
+    static Shader flow(int how, float size, int a, int b) {
+        if (how == 3) return new android.graphics.RadialGradient(size * .5f, size * .42f, size * .68f, a, b, Shader.TileMode.CLAMP);
+        return new android.graphics.LinearGradient(how == 1 ? size * .08f : 0, how == 1 ? size * .08f : 0, how == 1 ? size * .92f : 0, how == 1 ? size * .92f : size, a, b, Shader.TileMode.CLAMP);
+    }
+
     /** The drawing alone, without a plate, with a soft edge that keeps it readable on any wallpaper. @return null when there is nothing but a plate */
     private static Bitmap bare(Drawable d, Drawable sign, int size, int kind, Fix fix, Pal p, int plate, int glyph) {
         int n = size * 2;
         Bitmap one;
         if (kind != Fix.OWN) {
-            one = colored(d, sign, n, fix.detail ? new Fix().detailed() : new Fix(), plate, glyph, 1, true);
+            one = colored(d, sign, n, fix.detail ? new Fix().detailed() : new Fix(), plate, glyph, 1, null, true);
         } else {
             one = blank(n);
             if (d instanceof AdaptiveIconDrawable) {
@@ -156,10 +168,18 @@ final class Picture {
         return b;
     }
 
-    private static Bitmap colored(Drawable d, Drawable mono, int size, Fix fix, int plate, int glyph, float room, boolean bare) {
+    private static Bitmap colored(Drawable d, Drawable mono, int size, Fix fix, int plate, int glyph, float room, Shader back) { return colored(d, mono, size, fix, plate, glyph, room, back, false); }
+
+    /** @param back a gradient for the plate, null for one color */
+    private static Bitmap colored(Drawable d, Drawable mono, int size, Fix fix, int plate, int glyph, float room, Shader back, boolean bare) {
         Bitmap b = blank(size);
         Canvas c = new Canvas(b);
         if (!bare) c.drawColor(plate);
+        if (back != null) {
+            Paint q = new Paint();
+            q.setShader(back);
+            c.drawRect(0, 0, size, size, q);
+        }
         if (mono != null && !fix.detail) {
             mono.setTint(glyph);
             layer(c, mono, size, room * fix.scale / 100f, fix.up);

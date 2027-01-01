@@ -12,11 +12,14 @@ final class Fix {
     /** Themed as a picture in two colors, not as a cut out sign. */
     boolean detail;
     String name = "";
+    /** When the user has put an own picture here; 0 when there is none. */
+    long picture;
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("fixes", Context.MODE_PRIVATE); }
 
     static Fix load(Context c, String key) {
         Fix f = new Fix();
+        f.picture = file(c, key).lastModified();
         String[] s = prefs(c).getString(key, "").split(";", 5);
         if (s.length < 5) return f;
         try {
@@ -31,6 +34,37 @@ final class Fix {
         f.hidden = s[3].equals("1");
         f.name = s[4];
         return f;
+    }
+
+    // --- Own pictures: a file for each app, already small
+
+    private static java.io.File dir(Context c) { return new java.io.File(c.getFilesDir(), "pictures"); }
+
+    /** The package stands in the name, so the picture can go together with the app. */
+    private static java.io.File file(Context c, String key) { return new java.io.File(dir(c), key.replace('/', '~') + ".png"); }
+
+    static android.graphics.drawable.Drawable picture(Context c, String key) {
+        android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(file(c, key).getPath());
+        return b == null ? null : new android.graphics.drawable.BitmapDrawable(c.getResources(), b);
+    }
+
+    /** @param b null takes it away */
+    static void picture(Context c, String key, android.graphics.Bitmap b) throws java.io.IOException {
+        java.io.File f = file(c, key);
+        if (b == null) {
+            f.delete();
+            return;
+        }
+        dir(c).mkdirs();
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+
+    /** The app is gone. */
+    static void forget(Context c, String start) {
+        java.io.File[] all = dir(c).listFiles((d, n) -> n.startsWith(start.replace('/', '~')));
+        if (all != null) for (java.io.File f : all) f.delete();
     }
 
     void save(Context c, String key) {
@@ -50,6 +84,7 @@ final class Fix {
         f.kind = kind;
         f.scale = scale;
         f.up = up;
+        f.picture = picture;
         f.detail = true;
         return f;
     }

@@ -1,0 +1,165 @@
+package com.zatsm1ka.launcheryou;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+
+/** Keeps the island above all apps. It asks for no events and cannot read the screen: it only has its own small window. */
+public final class IslandService extends AccessibilityService implements SharedPreferences.OnSharedPreferenceChangeListener, Island.Host {
+    private static IslandService on;
+
+    private WindowManager windows;
+    private WindowManager.LayoutParams at;
+    private Island island;
+
+    static boolean ready() { return on != null; }
+
+    /** @return false when there is no island to show it */
+    static boolean charged(int level) {
+        IslandService s = on;
+        if (s == null || s.island == null || !Cfg.load(s).islandCharge) return false;
+        s.island.charge(level);
+        return true;
+    }
+
+    /** A new notification; its text is shown once and forgotten. Nothing is shown on the lock screen. */
+    static void note(String title, String words, Drawable icon, PendingIntent tap) {
+        IslandService s = on;
+        if (s == null || s.island == null || ((KeyguardManager) s.getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked()) return;
+        s.island.note(title, words, icon, tap);
+    }
+
+    @Override
+    protected void onServiceConnected() {
+        on = this;
+        windows = (WindowManager) getSystemService(WINDOW_SERVICE);
+        Cfg.prefs(this).registerOnSharedPreferenceChangeListener(this);
+        build();
+    }
+
+    @Override
+    public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+        if (key != null && !key.startsWith("island") && !key.equals("turbo")) return;
+        // nobody says who of the listeners hears it first
+        Cfg.version++;
+        build();
+    }
+
+    /** Access to notifications has just been given: now the player can be seen. */
+    static void again() { if (on != null && on.island != null) on.build(); }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (windows != null) build();
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent e) {}
+
+    @Override
+    public void onInterrupt() {}
+
+    @Override
+    public void onDestroy() {
+        if (on == this) on = null;
+        if (windows != null) Cfg.prefs(this).unregisterOnSharedPreferenceChangeListener(this);
+        drop();
+        super.onDestroy();
+    }
+
+    private void drop() {
+        Music.stop();
+        if (island != null) try {
+            windows.removeViewImmediate(island);
+        } catch (RuntimeException e) {
+            Log.i("LauncherYou", "island", e);
+        }
+        island = null;
+    }
+
+    private void build() {
+        drop();
+        final Cfg c = Cfg.load(this);
+        // on its side the phone shows films and games
+        if (c.island == 0 || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE && !Cfg.wide(this)) return;
+        at = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
+        if (Build.VERSION.SDK_INT >= 28) at.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        if (Build.VERSION.SDK_INT >= 30) at.setFitInsetsTypes(0);
+        at.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        island = new Island(this, c, c.island, false, this);
+        try {
+            windows.addView(island, at);
+        } catch (RuntimeException e) {
+            Log.w("LauncherYou", "island", e);
+            island = null;
+            return;
+        }
+        int[] cut = camera();
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        island.camera(cut[0], cut[1], id == 0 ? 0 : getResources().getDimensionPixelSize(id));
+        if (c.islandMusic) {
+            final Island mine = island;
+            Music.start(this, () -> { if (island == mine) mine.music(); });
+            mine.music();
+        }
+    }
+
+    /** Upper and lower side of a camera in the middle of the upper edge; the lower side of any other one. */
+    private int[] camera() {
+        int[] o = {0, 0};
+        if (Build.VERSION.SDK_INT < 30) return o;
+        WindowInsets in = windows.getMaximumWindowMetrics().getWindowInsets();
+        int mid = windows.getMaximumWindowMetrics().getBounds().width() / 2;
+        if (in.getDisplayCutout() == null) return o;
+        for (Rect r : in.getDisplayCutout().getBoundingRects()) if (r.left < mid && r.right > mid && r.top < mid) {
+            o[0] = r.top;
+            o[1] = r.bottom;
+        }
+        // many phones report a hole as a strip from the very edge: its middle is the camera then
+        float dp = getResources().getDisplayMetrics().density;
+        if (o[1] > 0 && o[0] == 0) o[0] = Math.round(Math.max(3 * dp, o[1] - 30 * dp));
+        return o;
+    }
+
+    @Override
+    public void room(int w, int h) {
+        if (island == null || at == null) return;
+        boolean here = w > 0 && h > 0;
+        if (here && at.width == w && at.height == h && island.getVisibility() == View.VISIBLE) return;
+        island.setVisibility(here ? View.VISIBLE : View.GONE);
+        at.width = Math.max(1, Math.min(w, getResources().getDisplayMetrics().widthPixels));
+        at.height = Math.max(1, h);
+        // without a size nothing may stand in the way of a finger
+        if (here) at.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        else at.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try {
+            windows.updateViewLayout(island, at);
+        } catch (RuntimeException e) {
+            Log.i("LauncherYou", "island", e);
+        }
+    }
+
+    /** Over a screen of the settings, without any permission. */
+    static void show(android.widget.FrameLayout host, Cfg c, int style) {
+        for (int i = host.getChildCount() - 1; i >= 0; i--) if (host.getChildAt(i) instanceof Island) host.removeViewAt(i);
+        final Island[] v = new Island[1];
+        v[0] = new Island(host.getContext(), c, style, true, (w, h) -> { if (w == 0) host.post(() -> host.removeView(v[0])); });
+        host.addView(v[0], new android.widget.FrameLayout.LayoutParams(-1, -1));
+        v[0].play();
+    }
+}

@@ -1,0 +1,37 @@
+name: Add a theme
+# Тему присылают через Issues. Когда она проверена, поставь ей метку theme-ok: дальше всё само.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency: themes
+
+jobs:
+  add:
+    # метки могут ставить только участники проекта
+    if: ${{ github.event.label.name == 'theme-ok' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          URL="https://github.com/$GH_REPO.git"
+          git clone -q --depth 1 --branch themes "$URL" /tmp/list || { git init -q -b themes /tmp/list; cp themes/index.json /tmp/list/; }
+          R=$(python3 tools/theme.py /tmp/list/index.json)
+          if [ "$R" != ok ]; then gh issue comment "$NUMBER" --body "В этой заявке нет темы LauncherYou. Открой «Библиотека тем» в лаунчере и нажми «Выложить» ещё раз."; exit 0; fi
+          cd /tmp/list && git add index.json
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Theme from issue $NUMBER" || true
+          git push -q "$URL" HEAD:themes
+          gh issue close "$NUMBER" --comment "Готово, тема в библиотеке. Появится у всех в течение пяти минут 💜"

@@ -27,7 +27,7 @@ import java.util.List;
 
 /** Settings of the launcher: the main list, icons and grid with a live picture of the result. */
 public final class SettingsActivity extends Activity {
-    private static final int MAIN = 0, ICONS = 1, GRID = 2, GESTURES = 3, ABOUT = 4, SWIPES = 5, CHARGE = 6, SOUND = 1;
+    private static final int MAIN = 0, ICONS = 1, GRID = 2, GESTURES = 3, ABOUT = 4, SWIPES = 5, CHARGE = 6, FORM = 7, ISLE = 8, QUICK = 9, SOUND = 1;
 
     private SharedPreferences prefs;
     private Ui ui;
@@ -48,6 +48,8 @@ public final class SettingsActivity extends Activity {
         host = new FrameLayout(this);
         setContentView(host);
         if (b != null) page = b.getInt("page");
+        // an own shape that was being made is not kept over a restart
+        if (page == FORM) page = ICONS;
         show(0, 0, b == null);
     }
 
@@ -57,7 +59,7 @@ public final class SettingsActivity extends Activity {
         b.putInt("page", page);
     }
 
-    private String state() { return Look.hash(this) + " " + ours() + LockService.ready() + SwipeService.ready() + Dots.allowed(this) + prefs.getAll(); }
+    private String state() { return Look.hash(this) + " " + ours() + LockService.ready() + SwipeService.ready() + IslandService.ready() + SwipeService.secure(this) + Dots.allowed(this) + prefs.getAll(); }
 
     @Override
     protected void onResume() {
@@ -78,7 +80,7 @@ public final class SettingsActivity extends Activity {
             super.onBackPressed();
             return;
         }
-        page = page == SWIPES ? GESTURES : MAIN;
+        page = page == SWIPES ? GESTURES : page == FORM ? ICONS : MAIN;
         show(page == MAIN ? mainY : 0, -1, false);
     }
 
@@ -108,6 +110,9 @@ public final class SettingsActivity extends Activity {
         else if (page == ABOUT) about(body);
         else if (page == SWIPES) swipes(body, c);
         else if (page == CHARGE) charge(body, c);
+        else if (page == FORM) form(body, c);
+        else if (page == ISLE) isle(body, c);
+        else if (page == QUICK) quick(body, c);
         else main(body, c);
         final View before = screen, now = outer[0];
         screen = now;
@@ -137,7 +142,7 @@ public final class SettingsActivity extends Activity {
     private void main(LinearLayout body, Cfg c) {
         body.addView(ui.title("LauncherYou"));
         LinearLayout card;
-        if (!ours()) {
+        if (!ours() && !c.relay) {
             card = ui.card(body);
             ui.section(card, Str.s(R.string.make_main));
             ui.text(card, Str.s(R.string.make_main2));
@@ -154,9 +159,12 @@ public final class SettingsActivity extends Activity {
         card = ui.card(body);
         card.setPadding(ui.px(20), ui.px(8), ui.px(16), ui.px(8));
         ui.link(card, Str.s(R.string.presets), Str.s(R.string.presets2), () -> open(new Intent(this, PresetsActivity.class)));
+        ui.link(card, Str.s(R.string.themes), Str.s(R.string.themes2), () -> open(new Intent(this, ThemesActivity.class)));
         ui.link(card, Str.s(R.string.icons), Str.s(R.string.icons2), () -> go(ICONS));
         ui.link(card, Str.s(R.string.grid), Str.s(R.string.grid2), () -> go(GRID));
         ui.link(card, Str.s(R.string.gestures), Str.s(R.string.gestures2), () -> go(GESTURES));
+        ui.link(card, Str.s(R.string.quicks), Str.s(R.string.quicks2), () -> go(QUICK));
+        ui.link(card, Str.s(R.string.island), Str.s(R.string.island2), () -> go(ISLE));
         ui.link(card, Str.s(R.string.charge), Str.s(R.string.charge2), () -> go(CHARGE));
         ui.link(card, Str.s(R.string.smart), Str.s(R.string.smart2), () -> open(new Intent(this, GroupsActivity.class)));
 
@@ -212,7 +220,7 @@ public final class SettingsActivity extends Activity {
         ui.hint(card, Str.s(R.string.about_signs));
         card = ui.card(body);
         ui.section(card, Str.s(R.string.whats_new));
-        ui.text(card, Str.s(R.string.news_11));
+        ui.text(card, Str.s(R.string.news_12));
         card = ui.card(body);
         ui.link(card, Str.s(R.string.report), Str.s(R.string.report2), () -> {
             String s = "LauncherYou " + version() + "\n" + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n" + Str.s(R.string.report_text);
@@ -273,8 +281,21 @@ public final class SettingsActivity extends Activity {
         ui.head(body, Str.s(R.string.swipes));
         LinearLayout card = ui.card(body);
         ui.text(card, Str.s(R.string.swipes_what));
-        if (SwipeService.ready()) {
-            space(card);
+        space(card);
+        ui.chips(card, new String[]{Str.s(R.string.way_ours), Str.s(R.string.way_phone)}, c.relay ? 1 : 0, n -> {
+            yes("relay", n);
+            again();
+        });
+        ui.hint(card, Str.s(c.relay ? R.string.way_phone2 : R.string.way_ours2));
+        if (c.relay) {
+            String other = SwipeService.other(this);
+            ui.hint(card, other.isEmpty() ? Str.s(R.string.relay_choose) : Str.s(R.string.relay_host_) + label(other));
+            if (other.isEmpty()) card.addView(ui.button(Str.s(R.string.choose), true, v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))), Ui.gap(ui.px(12)));
+        }
+        card = ui.card(body);
+        if (SwipeService.ready() && c.relay) {
+            ui.text(card, Str.s(R.string.relay_on));
+        } else if (SwipeService.ready()) {
             ui.toggle(card, Str.s(R.string.edge_back), Str.s(R.string.edge_back2), c.edgeBack, n -> yes("edgeBack", n));
             ui.toggle(card, Str.s(R.string.edge_home), Str.s(R.string.edge_home2), c.edgeHome, n -> yes("edgeHome", n));
             bar(card, Str.s(R.string.edge_size), "edgeSize", c.edgeSize, 10, 36, " dp");
@@ -284,23 +305,35 @@ public final class SettingsActivity extends Activity {
             card.addView(ui.button(Str.s(R.string.turn_on), true, v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), Ui.gap(ui.px(14)));
             if (Build.VERSION.SDK_INT >= 33) {
                 ui.hint(card, Str.s(R.string.swipes_locked));
-                card.addView(ui.button(Str.s(R.string.app_page), false, v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null)))), Ui.gap(ui.px(12)));
+                card.addView(ui.button(Str.s(R.string.app_page), false, v -> appPage()), Ui.gap(ui.px(12)));
             }
         }
         // the buttons can be put away only from a computer
         String maker = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(java.util.Locale.ROOT);
         final boolean mi = maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco");
-        card = ui.card(body);
-        ui.section(card, Str.s(R.string.buttons_off));
-        ui.text(card, Str.s(R.string.buttons_off2));
-        command(card, Str.s(R.string.buttons_hide), mi ? "adb shell settings put global force_fsg_nav_bar 1" : "adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural");
-        command(card, Str.s(R.string.buttons_show), mi ? "adb shell settings put global force_fsg_nav_bar 0" : "adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural");
-        ui.hint(card, Str.s(R.string.buttons_warn));
+        if (!c.relay) {
+            card = ui.card(body);
+            ui.section(card, Str.s(R.string.buttons_off));
+            if (mi && SwipeService.secure(this)) ui.toggle(card, Str.s(R.string.buttons_self), Str.s(R.string.buttons_self2), prefs.getBoolean("nobar", false), n -> yes("nobar", n));
+            ui.text(card, Str.s(R.string.buttons_off2));
+            if (mi && !SwipeService.secure(this)) command(card, Str.s(R.string.buttons_once), "adb shell pm grant com.zatsm1ka.launcheryou android.permission.WRITE_SECURE_SETTINGS");
+            command(card, Str.s(R.string.buttons_hide), mi ? "adb shell settings put global force_fsg_nav_bar 1" : "adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural");
+            command(card, Str.s(R.string.buttons_show), mi ? "adb shell settings put global force_fsg_nav_bar 0" : "adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural");
+            ui.hint(card, Str.s(R.string.buttons_warn));
+        }
         if (maker.matches(".*(xiaomi|redmi|poco|tecno|infinix|itel).*")) {
             card = ui.card(body);
             ui.section(card, Str.s(R.string.alive));
             ui.text(card, Str.s(R.string.alive2));
-            card.addView(ui.button(Str.s(R.string.app_page), false, v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null)))), Ui.gap(ui.px(12)));
+            card.addView(ui.button(Str.s(R.string.app_page), false, v -> appPage()), Ui.gap(ui.px(12)));
+        }
+    }
+
+    private String label(String pack) {
+        try {
+            return String.valueOf(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pack, 0)));
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return pack;
         }
     }
 
@@ -481,8 +514,28 @@ public final class SettingsActivity extends Activity {
         bar(card, Str.s(R.string.label_size), "text", c.text, 10, most(17, 20), "");
 
         card = ui.card(body);
+        ui.section(card, Str.s(R.string.grad));
+        final LinearLayout more = ui.column();
+        ui.chips(card, new String[]{Str.s(R.string.grad_no), Str.s(R.string.grad_across), Str.s(R.string.grad_down), Str.s(R.string.grad_mid)}, c.grad, n -> {
+            num("grad", n);
+            more.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+        });
+        words(more, R.string.grad_to);
+        more.addView(new Hues(c.gradHue, h -> num("gradHue", h)), new LinearLayout.LayoutParams(-1, ui.px(48)));
+        more.setVisibility(c.grad == 0 ? View.GONE : View.VISIBLE);
+        card.addView(more);
+        ui.hint(card, Str.s(R.string.grad2));
+
+        card = ui.card(body);
+        ui.section(card, Str.s(R.string.label_look));
+        fonts(card, c);
+        words(card, R.string.label_color);
+        card.addView(new Hues(c.textHue, h -> num("textHue", h)), new LinearLayout.LayoutParams(-1, ui.px(48)));
+        ui.hint(card, Str.s(R.string.label_name));
+
+        card = ui.card(body);
         ui.section(card, Str.s(R.string.shape));
-        shapes(card, c.shape);
+        shapes(card, c);
         TextView turns = ui.text(Str.s(R.string.spin), 16.5f, ui.p.text, false);
         turns.setPadding(0, ui.px(14), 0, ui.px(8));
         card.addView(turns);
@@ -596,11 +649,12 @@ public final class SettingsActivity extends Activity {
     }
 
     /** All shapes with their names, four in a row. */
-    private void shapes(LinearLayout card, int now) {
+    private void shapes(LinearLayout card, Cfg c) {
+        final int now = c.shape, own = Art.own(c.shapes).length;
         int[] names = {R.string.circle, R.string.square, R.string.cookie, R.string.squircle, R.string.drop, R.string.clover, R.string.flower, R.string.hexagon, R.string.diamond, R.string.arch, R.string.leaf, R.string.bare};
-        final ShapeView[] all = new ShapeView[names.length];
+        final ShapeView[] all = new ShapeView[names.length + own];
         LinearLayout row = null;
-        for (int i = 0; i < names.length; i++) {
+        for (int i = 0; i < all.length; i++) {
             final int n = i;
             if (i % 4 == 0) card.addView(row = ui.row(), new LinearLayout.LayoutParams(-1, -2));
             LinearLayout one = ui.column();
@@ -608,17 +662,194 @@ public final class SettingsActivity extends Activity {
             one.setPadding(0, ui.px(6), 0, ui.px(6));
             all[i] = new ShapeView(i, i == now);
             one.addView(all[i], new LinearLayout.LayoutParams(ui.px(54), ui.px(54)));
-            TextView t = ui.text(Str.s(names[i]), 12.5f, ui.p.text2, false);
+            String name = i < names.length ? Str.s(names[i]) : Str.s(R.string.own_shape) + " " + (i - names.length + 1);
+            TextView t = ui.text(name, 12.5f, ui.p.text2, false);
             t.setGravity(Gravity.CENTER_HORIZONTAL);
             t.setSingleLine();
             t.setPadding(0, ui.px(4), 0, 0);
             one.addView(t);
-            one.setContentDescription(Str.s(names[i]));
+            one.setContentDescription(name);
             one.setOnClickListener(v -> {
+                // a second touch on an own one opens it
+                if (n >= Art.SHAPES && all[n].on) {
+                    made = n - Art.SHAPES;
+                    go(FORM);
+                    return;
+                }
                 for (int k = 0; k < all.length; k++) all[k].on(k == n);
                 num("shape", n);
             });
             row.addView(one, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        for (int i = all.length; i % 4 != 0; i++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        if (own < Art.OWN) card.addView(ui.button("+ " + Str.s(R.string.own_shape), false, v -> {
+            made = -1;
+            go(FORM);
+        }), Ui.gap(ui.px(10)));
+        if (own > 0) ui.hint(card, Str.s(R.string.own_shape2));
+    }
+
+    // --- Own shapes
+
+    /** Number of the shape that is changed now, -1 for a new one. */
+    private int made = -1;
+
+    private void form(LinearLayout body, Cfg c) {
+        ui.head(body, Str.s(R.string.own_shape));
+        final int[][] own = Art.own(c.shapes);
+        final int[] now = made >= 0 && made < own.length ? own[made].clone() : new int[]{6, 16, 50, 0, 0};
+        final Form picture = new Form(now);
+        body.addView(picture, height(230));
+        LinearLayout card = ui.card(body);
+        final int[] names = {R.string.petals, R.string.petal_deep, R.string.roundness, R.string.turned}, most = {16, 45, 100, 359};
+        for (int i = 0; i < 4; i++) {
+            final int n = i;
+            slide(card, Str.s(names[i]), now[i], 0, most[i], i == 0 ? "" : i == 3 ? "°" : "%", v -> {
+                now[n] = v;
+                picture.invalidate();
+            });
+        }
+        ui.hint(card, Str.s(R.string.round_hint));
+        body.addView(ui.button(Str.s(R.string.save), true, v -> {
+            List<int[]> all = new ArrayList<>(java.util.Arrays.asList(Art.own(Cfg.load(this).shapes)));
+            int at = made >= 0 && made < all.size() ? made : all.size();
+            if (at == all.size()) all.add(now);
+            else all.set(at, now);
+            prefs.edit().putString("shapes", Art.write(all)).putInt("shape", Art.SHAPES + at).apply();
+            onBackPressed();
+        }), Ui.gap(ui.px(16)));
+        if (made >= 0) body.addView(ui.button(Str.s(R.string.delete), false, v -> {
+            List<int[]> all = new ArrayList<>(java.util.Arrays.asList(Art.own(Cfg.load(this).shapes)));
+            int shape = Cfg.load(this).shape, mine = Art.SHAPES + made;
+            if (made < all.size()) all.remove(made);
+            prefs.edit().putString("shapes", Art.write(all)).putInt("shape", shape == mine ? Art.COOKIE : shape > mine ? shape - 1 : shape).apply();
+            onBackPressed();
+        }), Ui.gap(ui.px(8)));
+    }
+
+    /** The shape that is being made, large and as it looks on real icons. */
+    private final class Form extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] now;
+
+        Form(int[] now) {
+            super(SettingsActivity.this);
+            this.now = now;
+            setBackground(ui.shape(ui.p.card2, 28));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float big = ui.px(150), small = ui.px(54), gap = ui.px(28), x = (getWidth() - big - gap - small) / 2, y = (getHeight() - big) / 2;
+            one(c, x, y, big, ui.p.primary, ui.p.onPrimary, Art.HOME);
+            one(c, x + big + gap, y + ui.px(8), small, ui.p.card, ui.p.primary, Art.CAMERA);
+            one(c, x + big + gap, y + big - small - ui.px(8), small, ui.p.primaryC, ui.p.onPrimaryC, Art.NOTE);
+        }
+
+        private void one(Canvas c, float x, float y, float s, int plate, int sign, String icon) {
+            c.save();
+            c.translate(x, y);
+            paint.setColor(plate);
+            c.drawPath(Art.own(now, s), paint);
+            c.restore();
+            Art.icon(c, paint, icon, x + s * .28f, y + s * .28f, s * .44f, sign);
+        }
+    }
+
+    // --- The island
+
+    private void isle(LinearLayout body, Cfg c) {
+        ui.head(body, Str.s(R.string.island));
+        LinearLayout card = ui.card(body);
+        ui.chips(card, new String[]{Str.s(R.string.island_no), Str.s(R.string.island_yes), Str.s(R.string.island_edge)}, c.island, n -> {
+            num("island", n);
+            Dots.wake(this);
+            again();
+        });
+        card.addView(ui.button(Str.s(R.string.try_it), c.island == 0, v -> IslandService.show(host, Cfg.load(this), Math.max(1, Cfg.load(this).island))), Ui.gap(ui.px(14)));
+        if (c.island == 0) return;
+        if (!IslandService.ready()) {
+            ui.hint(card, Str.s(R.string.island_how));
+            card.addView(ui.button(Str.s(R.string.turn_on), true, v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), Ui.gap(ui.px(12)));
+            if (Build.VERSION.SDK_INT >= 33) {
+                ui.hint(card, Str.s(R.string.swipes_locked));
+                card.addView(ui.button(Str.s(R.string.app_page), false, v -> appPage()), Ui.gap(ui.px(12)));
+            }
+        } else ui.hint(card, Str.s(R.string.island_use));
+
+        card = ui.card(body);
+        ui.toggle(card, Str.s(R.string.island_music), Str.s(R.string.island_music2), c.islandMusic, n -> yes("islandMusic", n));
+        ui.toggle(card, Str.s(R.string.island_charge), Str.s(R.string.island_charge2), c.islandCharge, n -> yes("islandCharge", n));
+        ui.toggle(card, Str.s(R.string.island_notes), Str.s(R.string.island_notes2), c.islandNotes, n -> {
+            yes("islandNotes", n);
+            Dots.wake(this);
+        });
+        if (!Dots.allowed(this)) {
+            ui.hint(card, Str.s(R.string.island_access));
+            card.addView(ui.button(Str.s(R.string.allow), true, v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), Ui.gap(ui.px(12)));
+        }
+
+        card = ui.card(body);
+        ui.toggle(card, Str.s(R.string.island_idle), Str.s(R.string.island_idle2), c.islandIdle, n -> yes("islandIdle", n));
+        bar(card, Str.s(R.string.island_wide), "islandWide", c.islandWide, 0, 100, "%");
+        bar(card, Str.s(R.string.island_down), "islandDown", c.islandDown, 0, 40, " dp");
+    }
+
+    private void appPage() { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null))); }
+
+    // --- Quick buttons
+
+    private void quick(LinearLayout body, Cfg c) {
+        ui.head(body, Str.s(R.string.quicks));
+        for (int part = 0; part < 2; part++) {
+            final String key = part == 0 ? "quickApp" : "quickDesk";
+            int[] names = part == 0 ? Quick.APP_NAMES : Quick.DESK_NAMES;
+            LinearLayout card = ui.card(body);
+            ui.section(card, Str.s(part == 0 ? R.string.quick_app : R.string.quick_desk));
+            for (int i = 0; i < names.length; i++) {
+                final int n = i;
+                ui.toggle(card, Str.s(names[i]), null, Quick.has(part == 0 ? c.quickApp : c.quickDesk, i), on -> {
+                    Cfg now = Cfg.load(this);
+                    int set = key.equals("quickApp") ? now.quickApp : now.quickDesk;
+                    num(key, on == 1 ? set | 1 << n : set & ~(1 << n));
+                });
+            }
+            ui.hint(card, Str.s(part == 0 ? R.string.quick_app2 : R.string.quick_desk2));
+        }
+    }
+
+    // --- Names of the apps
+
+    private void words(LinearLayout to, int s) {
+        TextView t = ui.text(Str.s(s), 16.5f, ui.p.text, false);
+        t.setPadding(0, ui.px(16), 0, ui.px(4));
+        to.addView(t);
+    }
+
+    /** Every typeface is written in itself. */
+    private void fonts(LinearLayout card, Cfg c) {
+        int[] names = {R.string.font_usual, R.string.font_thin, R.string.font_fat, R.string.font_slim, R.string.font_serif, R.string.font_mono, R.string.font_fun, R.string.font_hand};
+        final TextView[] all = new TextView[names.length];
+        LinearLayout row = null;
+        for (int i = 0; i < names.length; i++) {
+            final int n = i;
+            if (i % 4 == 0) card.addView(row = ui.row(), Ui.gap(ui.px(i == 0 ? 0 : 8)));
+            TextView t = all[i] = ui.text(Str.s(names[i]), 14.5f, i == c.font ? ui.p.onPrimary : ui.p.text, false);
+            t.setTypeface(Cfg.face(i));
+            t.setSingleLine();
+            t.setGravity(Gravity.CENTER);
+            t.setMinHeight(ui.px(48));
+            t.setBackground(ui.shape(i == c.font ? ui.p.primary : ui.p.card2, 18));
+            t.setOnClickListener(v -> {
+                for (int k = 0; k < all.length; k++) {
+                    all[k].setTextColor(k == n ? ui.p.onPrimary : ui.p.text);
+                    all[k].setBackground(ui.shape(k == n ? ui.p.primary : ui.p.card2, 18));
+                }
+                num("font", n);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i % 4 > 0) lp.leftMargin = ui.px(8);
+            row.addView(t, lp);
         }
     }
 
@@ -758,7 +989,7 @@ public final class SettingsActivity extends Activity {
 
         private void four(Canvas canvas) {
             clipWall(canvas, new RectF(0, 0, getWidth(), getHeight()), ui.px(28));
-            String now = c.shape + " " + c.look + " " + c.hue + c.detail + c.signs;
+            String now = Art.key(c.shape) + " " + c.look + " " + c.hue + c.detail + c.signs + c.grad + "." + c.gradHue;
             if (!now.equals(made)) {
                 made = now;
                 ready.clear();
@@ -773,7 +1004,8 @@ public final class SettingsActivity extends Activity {
                 android.text.TextPaint t = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
                 t.setTextSize(ui.px(c.text));
                 t.setTextAlign(Paint.Align.CENTER);
-                t.setColor(ui.p.onPrimaryC);
+                t.setTypeface(c.face());
+                t.setColor(c.textHue < 0 ? ui.p.onPrimaryC : Tone.of(Tone.lch(ui.p.onPrimaryC)[0] > 50 ? 86 : 30, c.textHue == 360 ? 0 : 42, Math.toRadians(c.textHue)));
                 canvas.drawText(android.text.TextUtils.ellipsize(apps.get(i).label, t, cell - ui.px(4), android.text.TextUtils.TruncateAt.END).toString(), x, y + ui.px(56) * c.icon / 200f + ui.px(5) + ui.px(c.text), t);
             }
         }
@@ -905,6 +1137,75 @@ public final class SettingsActivity extends Activity {
         }
     }
 
+    /** One line of hues: "A" for the usual color, grey, then all the others. */
+    private final class Hues extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Ui.Pick pick;
+        private int hue;
+        private boolean strip;
+
+        Hues(int hue, Ui.Pick pick) {
+            super(SettingsActivity.this);
+            this.hue = hue;
+            this.pick = pick;
+            setContentDescription(Str.s(R.string.color));
+        }
+
+        private float from() { return ui.px(96); }
+
+        private void dot(Canvas c, float x, int color, boolean on) {
+            float y = getHeight() / 2f, r = ui.px(15);
+            if (on) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(ui.px(2.5f));
+                paint.setColor(ui.p.primary);
+                c.drawCircle(x, y, r + ui.px(4), paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
+            paint.setColor(color);
+            c.drawCircle(x, y, r, paint);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float y = getHeight() / 2f, h = ui.px(24), a = from(), b = getWidth() - ui.px(18);
+            dot(c, ui.px(22), ui.p.card2, hue < 0);
+            paint.setColor(ui.p.primary);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(ui.px(16));
+            paint.setFakeBoldText(true);
+            c.drawText("A", ui.px(22), y + ui.px(5.7f), paint);
+            dot(c, ui.px(64), 0xFF8E8E93, hue == 360);
+            int[] all = new int[37];
+            for (int i = 0; i < all.length; i++) all[i] = Tone.of(62, 58, Math.toRadians(i * 359.0 / 36));
+            paint.setColor(0xFF000000);
+            paint.setShader(new android.graphics.LinearGradient(a, 0, b, 0, all, null, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRoundRect(a - h / 2, y - h / 2, b + h / 2, y + h / 2, h / 2, h / 2, paint);
+            paint.setShader(null);
+            if (hue < 0 || hue > 359) return;
+            float x = a + (b - a) * hue / 359f;
+            paint.setColor(ui.p.card);
+            c.drawCircle(x, y, ui.px(16), paint);
+            paint.setColor(Tone.of(62, 58, Math.toRadians(hue)));
+            c.drawCircle(x, y, ui.px(12), paint);
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            int n = e.getActionMasked();
+            float x = e.getX();
+            if (n == android.view.MotionEvent.ACTION_DOWN) {
+                strip = x > from() - ui.px(14);
+                if (strip) getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            if (strip) hue = Math.round(359 * Math.max(0, Math.min(1, (x - from()) / (getWidth() - ui.px(18) - from()))));
+            else if (n == android.view.MotionEvent.ACTION_UP) hue = x < ui.px(43) ? -1 : 360;
+            invalidate();
+            if (n == android.view.MotionEvent.ACTION_UP) pick.pick(hue);
+            return true;
+        }
+    }
+
     // --- Parts
 
     private void num(String key, int v) {
@@ -952,6 +1253,13 @@ public final class SettingsActivity extends Activity {
     }
 
     private void bar(LinearLayout to, String name, String key, int now, int min, int max, String unit) {
+        slide(to, name, now, min, max, unit, n -> {
+            prefs.edit().putInt(key, n).apply();
+            if (picture != null) picture.changed(false);
+        });
+    }
+
+    private void slide(LinearLayout to, String name, int now, int min, int max, String unit, Ui.Pick pick) {
         LinearLayout r = ui.row();
         r.setPadding(0, ui.px(12), 0, 0);
         r.addView(ui.text(name, 16.5f, ui.p.text, false), new LinearLayout.LayoutParams(0, -2, 1));
@@ -969,9 +1277,7 @@ public final class SettingsActivity extends Activity {
             @Override
             public void onProgressChanged(SeekBar b, int n, boolean user) {
                 value.setText(n + min + unit);
-                if (!user) return;
-                prefs.edit().putInt(key, n + min).apply();
-                if (picture != null) picture.changed(false);
+                if (user) pick.pick(n + min);
             }
 
             @Override

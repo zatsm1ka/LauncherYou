@@ -159,6 +159,7 @@ final class Store {
     }
 
     private void forget(String name, UserHandle user) {
+        Fix.forget(c, users.getSerialNumberForUser(user) + "/" + name + "/");
         String start = users.getSerialNumberForUser(user) + "/" + name + "/";
         boolean any = false;
         for (int i = items.size() - 1; i >= 0; i--) {
@@ -336,8 +337,8 @@ final class Store {
     private void prepare() {
         Cfg cfg = Cfg.load(c);
         // the first number grows when icons are drawn in a new way: old pictures are thrown away then
-        String now = "14-" + (cfg.detail ? "f" : "") + (cfg.signs ? "s" : "") + (cfg.shape == Art.NONE && Look.lightWall(c) ? "w" : "") + cfg.iconPx(c) + "-" + cfg.shape + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
-                + (cfg.look + cfg.lookMenu > 0 || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
+        String now = "15-" + (cfg.grad == 0 ? "" : "g" + cfg.grad + "." + cfg.gradHue + "-") + (cfg.detail ? "f" : "") + (cfg.signs ? "s" : "") + (cfg.shape == Art.NONE && Look.lightWall(c) ? "w" : "") + cfg.iconPx(c) + "-" + Art.key(cfg.shape) + "-" + (Look.dark(c) ? "d" : "l") + (cfg.look == 0 ? "" : cfg.look == 1 ? "t" : "a") + (cfg.lookMenu == 0 ? "" : cfg.lookMenu == 1 ? "m" : "n") + (cfg.pack.isEmpty() ? "" : "-" + cfg.pack + "-" + Long.toHexString(age(cfg.pack)))
+                + (cfg.look + cfg.lookMenu + cfg.grad > 0 || !Fix.prefs(c).getAll().isEmpty() ? "-" + Integer.toHexString(Look.icons(c, cfg).primary) : "");
         if (now.equals(spec)) return;
         spec = now;
         stamps.clear();
@@ -368,7 +369,7 @@ final class Store {
                     String key = App.key(serial, info.getComponentName());
                     long stamp = info.getApplicationInfo().sourceDir == null ? 0 : new File(info.getApplicationInfo().sourceDir).lastModified();
                     Fix fix = Fix.load(c, key);
-                    stamp = stamp * 31 + fix.look();
+                    stamp = (stamp * 31 + fix.look()) * 31 + fix.picture;
                     App old = known.get(key);
                     Long had = stamps.get(key);
                     App app;
@@ -383,7 +384,8 @@ final class Store {
                     } else {
                         fresh = true;
                         app = new App(key, info.getComponentName(), user, String.valueOf(info.getLabel()), fix);
-                        Drawable d = load(info);
+                        Drawable d = fix.picture != 0 ? Fix.picture(c, key) : null;
+                        if (d == null) d = load(info);
                         int home = fix.kind == Fix.SAME ? cfg.look : fix.kind, menu = fix.kind == Fix.SAME ? cfg.lookMenu : fix.kind;
                         if (cfg.shape == Art.NONE) {
                             home = readable(home, false, pal);
@@ -459,12 +461,12 @@ final class Store {
     /** One icon as the settings want it. */
     Bitmap face(ComponentName name, Drawable d, int size, Cfg cfg, int kind, Fix fix, Pal pal) {
         Pack p = pack;
-        if (p != null && p.name.equals(cfg.pack) && fix.kind == Fix.SAME && kind == Fix.OWN) {
+        if (p != null && p.name.equals(cfg.pack) && fix.picture == 0 && fix.kind == Fix.SAME && kind == Fix.OWN) {
             Bitmap b = p.draw(name.getPackageName() + "/" + name.getClassName(), d, size, cfg.shape, fix, pal);
             if (b != null) return b;
         }
         if (cfg.detail) fix = fix.detailed();
-        return Picture.draw(d, kind == Fix.OWN || fix.detail ? null : Picture.sign(c, name, d, cfg.signs), size, cfg.shape, kind, fix, pal);
+        return Picture.draw(d, kind == Fix.OWN || fix.detail || fix.picture != 0 ? null : Picture.sign(c, name, d, cfg.signs), size, cfg.shape, kind, fix, pal);
     }
 
     /** Puts these apps into one folder on the first free place. @return false when there is none */

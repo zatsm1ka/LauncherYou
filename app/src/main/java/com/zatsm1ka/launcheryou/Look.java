@@ -43,12 +43,32 @@ final class Look {
     /** Colors for the icons. */
     static Pal icons(Context c, Cfg cfg) {
         Pal p = pal(c);
-        if (cfg.hue < 0) return p;
-        int[] two = tint(cfg.hue, p.dark);
-        p.card = two[0];
-        p.primary = two[1];
-        p.onPrimary = two[0];
+        if (cfg.hue >= 0) {
+            int[] two = tint(cfg.hue, p.dark);
+            p.card = two[0];
+            p.primary = two[1];
+            p.onPrimary = two[0];
+        }
+        p.grad = cfg.grad;
+        if (cfg.grad > 0) {
+            p.card = rich(p.card, p.primary);
+            p.card3 = second(p.card, cfg.gradHue, 40);
+            p.primary3 = second(p.primary, cfg.gradHue, 60);
+        }
         return p;
+    }
+
+    /** On an almost white or an almost black plate nobody would see a second color: a step towards the middle, in the hue of the sign. */
+    private static int rich(int plate, int sign) {
+        double[] l = Tone.lch(plate), s = Tone.lch(sign);
+        return Tone.of(l[0] > 50 ? Math.min(l[0], 89) : Math.max(l[0], 24), s[1] < 6 ? l[1] : Math.max(l[1], 24), s[1] < 6 ? l[2] : s[2]);
+    }
+
+    /** The other end of a gradient: as light as the first one, so the sign on it stays readable. */
+    static int second(int color, int hue, double chroma) {
+        double[] l = Tone.lch(color);
+        if (hue == 360) return Tone.of(l[0] < 50 ? l[0] + 14 : l[0] - 14, 0, 0);
+        return Tone.of(l[0], chroma, hue < 0 ? l[2] + Math.PI * .45 : Math.toRadians(hue));
     }
 
     /** Plate and sign of one hue. */
@@ -70,10 +90,32 @@ final class Look {
         return id == 0 ? DEFAULT : c.getResources().getColor(id, null);
     }
 
+    private static volatile WallpaperColors walls;
+    private static volatile boolean asked;
+    private static boolean told;
+
+    /** The phone says when the wallpaper is another one. Before that the colors are not asked for again: it is a question to another process, and it came on every way home. */
+    static void listen(Context c) {
+        if (Build.VERSION.SDK_INT < 27) return;
+        try {
+            WallpaperManager.getInstance(c).addOnColorsChangedListener((w, which) -> {
+                if ((which & WallpaperManager.FLAG_SYSTEM) != 0) asked = false;
+            }, new android.os.Handler(android.os.Looper.getMainLooper()));
+            told = true;
+        } catch (RuntimeException e) {
+            android.util.Log.i("LauncherYou", "wallpaper", e);
+        }
+    }
+
     private static WallpaperColors colors(Context c) {
         if (Build.VERSION.SDK_INT < 27) return null;
+        if (asked && told) return walls;
         try {
-            return WallpaperManager.getInstance(c).getWallpaperColors(WallpaperManager.FLAG_SYSTEM);
+            WallpaperColors w = WallpaperManager.getInstance(c).getWallpaperColors(WallpaperManager.FLAG_SYSTEM);
+            walls = w;
+            // a phone that has just started does not know them yet
+            asked = w != null;
+            return w;
         } catch (RuntimeException e) {
             return null;
         }

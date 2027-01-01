@@ -25,7 +25,7 @@ import java.util.List;
 
 /** Ready looks and the user's own ones, each with a picture. */
 public final class PresetsActivity extends Activity {
-    private static final int SAVE = 1, LOAD = 2;
+    private static final int SAVE = 1, LOAD = 2, ACCOUNT = 3;
 
     private Ui ui;
     private Preset out;
@@ -56,8 +56,14 @@ public final class PresetsActivity extends Activity {
         c.addView(ui.button(Str.s(R.string.save), true, v -> {
             String s = name.getText().toString().trim();
             keep(s.isEmpty() ? Str.s(R.string.my_preset) : s);
+            Cloud.auto(this);
             again(0);
         }), Ui.gap(ui.px(12)));
+
+        c = ui.card(body);
+        c.setPadding(ui.px(20), ui.px(8), ui.px(16), ui.px(8));
+        ui.link(c, Str.s(R.string.themes), Str.s(R.string.themes2), () -> startActivity(new Intent(this, ThemesActivity.class)));
+        cloud(body);
 
         List<Preset> own = Preset.own(this);
         if (!own.isEmpty()) {
@@ -72,6 +78,38 @@ public final class PresetsActivity extends Activity {
         scroll.post(() -> scroll.scrollTo(0, y));
         if (first) ui.enter(body);
         first = false;
+    }
+
+    /** The copy in Google Drive. */
+    private void cloud(LinearLayout body) {
+        LinearLayout c = ui.card(body);
+        final String who = Cloud.account(this);
+        ui.section(c, Str.s(R.string.cloud));
+        ui.text(c, who.isEmpty() ? Str.s(R.string.cloud2) : who);
+        if (who.isEmpty()) {
+            c.addView(ui.button(Str.s(R.string.cloud_in), true, v -> open(Cloud.choose(), ACCOUNT)), Ui.gap(ui.px(12)));
+            return;
+        }
+        ui.toggle(c, Str.s(R.string.cloud_auto), Str.s(R.string.cloud_auto2), Cfg.state(this).getBoolean("cloudAuto", true), n -> Cfg.state(this).edit().putBoolean("cloudAuto", n == 1).apply());
+        LinearLayout two = ui.row();
+        two.addView(ui.button(Str.s(R.string.cloud_save), true, v -> cloud(true)), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.leftMargin = ui.px(8);
+        two.addView(ui.button(Str.s(R.string.cloud_load), false, v -> cloud(false)), lp);
+        c.addView(two, Ui.gap(ui.px(10)));
+        c.addView(ui.button(Str.s(R.string.cloud_out), false, v -> {
+            Cloud.leave(this);
+            again(scroll.getScrollY());
+        }), Ui.gap(ui.px(8)));
+    }
+
+    private void cloud(boolean keep) {
+        say(Str.s(R.string.cloud_wait));
+        Cloud.run(this, this, keep, (error, n) -> {
+            if (isDestroyed()) return;
+            say(error != 0 ? Str.s(error) : Str.s(keep ? R.string.cloud_saved_ : R.string.cloud_loaded_) + n);
+            again(scroll.getScrollY());
+        });
     }
 
     private void again(int y) { scroll.post(() -> show(y)); }
@@ -159,7 +197,9 @@ public final class PresetsActivity extends Activity {
                 del.setText(Str.s(R.string.sure));
                 return;
             }
+            Cloud.gone(this, p.file.getName());
             p.delete();
+            Cloud.auto(this);
             again(scroll.getScrollY());
         });
         for (TextView t : new TextView[]{save, del}) {
@@ -186,6 +226,15 @@ public final class PresetsActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == ACCOUNT) {
+            String who = result == RESULT_OK && data != null ? data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME) : null;
+            if (who == null) return;
+            Cloud.account(this, who);
+            again(scroll.getScrollY());
+            // what was saved on another phone comes at once
+            cloud(false);
+            return;
+        }
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri == null) return;
         try {

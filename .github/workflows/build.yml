@@ -33,6 +33,11 @@ on:
         type: boolean
         default: false
 
+      next:
+        description: 'Проверить только новое в 1.2'
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -133,6 +138,7 @@ jobs:
           MOVES: ${{ inputs.moves }}
           FRESH: ${{ inputs.fresh }}
           BIG: ${{ inputs.big }}
+          NEXT: ${{ inputs.next }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64

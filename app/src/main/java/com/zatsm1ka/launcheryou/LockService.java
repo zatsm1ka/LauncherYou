@@ -10,6 +10,9 @@ public final class LockService extends AccessibilityService {
 
     static boolean lock() { return on != null && Build.VERSION.SDK_INT >= 28 && on.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); }
 
+    /** A picture of the screen, made by the phone itself: this service never sees it. */
+    static void shot() { if (on != null && Build.VERSION.SDK_INT >= 28) on.performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT); }
+
     static boolean ready() { return on != null; }
 
     @Override

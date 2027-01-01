@@ -9,6 +9,8 @@ public final class Start extends Application {
     public void onCreate() {
         super.onCreate();
         Str.in(this);
+        Cfg.listen(this);
+        Look.listen(this);
         android.content.SharedPreferences state = getSharedPreferences("state", MODE_PRIVATE);
         // nothing is known yet: a new phone gets the first screens, an update does not
         if (state.getAll().isEmpty()) state.edit().putInt("welcome", 1).putInt("seen", version(this)).apply();

@@ -42,6 +42,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
     private int pending = -1;
     private int bottom;
     private boolean away, resumed;
+    /** The home button or a swipe home has brought the screen back, without asking where the icon is. */
+    private boolean homeKey;
     private Gesture gesture;
 
     @Override
@@ -120,7 +122,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
         public void onReceive(Context c, Intent i) { if (!state.equals(state())) show(); }
     };
 
-    private String state() { return Look.hash(this) + " " + Cfg.load(this).turbo + " " + store.changes + " " + new java.util.TreeMap<>(Cfg.prefs(this).getAll()); }
+    /** Asked on every way home, so it only compares numbers. */
+    private String state() { return Look.hash(this) + " " + Cfg.load(this).turbo + " " + store.changes + " " + Cfg.version; }
 
     private void show() {
         state = state();
@@ -189,8 +192,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
         // also when the app has not covered the screen yet: a quick press on home turns the movement back
         swiped = gesture != null;
         // a new start is already asked for: the screen does not come back in between
-        if (home.getWidth() > 0 && next == null && (away || home.launching() || gesture != null)) home.comeBack(gesture);
+        if (home.getWidth() > 0 && next == null && (away || home.launching() || gesture != null)) home.comeBack(gesture, homeKey && SwipeService.phone(this));
         gesture = null;
+        homeKey = false;
         resumed = true;
         away = false;
         SwipeService.front(this);
@@ -255,18 +259,21 @@ public final class HomeActivity extends Activity implements Store.Listener {
             if (resumed) {
                 swiped = true;
                 shownAt = android.os.SystemClock.uptimeMillis();
-                if (next == null) home.comeBack(gesture);
+                if (next == null) home.comeBack(gesture, false);
                 gesture = null;
             }
             return;
         }
+        homeKey = away || home.launching();
+        // some phones send "home" twice for one swipe: the second one must not throw the menu or the page away
+        if (!homeKey && next == null && android.os.SystemClock.uptimeMillis() - shownAt < 450) return;
         if (next != null) lastLaunch = 0;
         forget();
         // only a press on the home button while the screen is already here
         // an app on its way: it turns back into its icon, the page stays
         if (home.launching()) {
             if (home.drawer.open > 0 && !home.stays()) home.openDrawer(false);
-            if (hasWindowFocus()) home.comeBack(null);
+            if (hasWindowFocus()) home.comeBack(null, false);
         } else if (hasWindowFocus() || home.drawer.open > 0) home.home();
     }
 
@@ -276,7 +283,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
             // not started yet: it only turns around
             forget();
             lastLaunch = 0;
-            home.comeBack(null);
+            home.comeBack(null, false);
         } else home.back();
     }
 
@@ -311,8 +318,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
         if (!turbo) home.launch(app, home.drawer.open > .5f, from);
         // while the last app is still leaving the system would show the next one without any movement
         long wait = Math.max(0, shownAt + (swiped ? 650 : turbo ? 0 : 260) - now);
-        // the picture goes ahead: once the app is there the system stops the launcher, also in the middle of a movement
-        if (!turbo && !r.isEmpty() && cfg.open != Fly.WINDOW) wait = Math.max(wait, Math.round(460 * cfg.opening() * Spring.pace));
+        // the picture goes ahead: once the app is there many phones stop the launcher at once. By now it covers the screen,
+        // earlier it would hang there unfinished
+        if (!turbo && !r.isEmpty() && cfg.open != Fly.WINDOW) wait = Math.max(wait, Math.round(700 * cfg.opening() * Spring.pace));
         forget();
         if (wait == 0) go(app, r, turbo);
         else {
@@ -328,6 +336,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
     private Runnable next;
     /** The system is still flying a window here after a swipe. */
     private boolean swiped;
+
+    /** A start that has not been sent yet. */
+    boolean waiting() { return next != null; }
 
     /** @return false when nothing waits: the app is already on its way or here */
     boolean callOff() {
@@ -400,6 +411,36 @@ public final class HomeActivity extends Activity implements Store.Listener {
         } catch (RuntimeException e) {
             say(Str.s(R.string.no_info));
         }
+    }
+
+    /** Out of the menu; it can be brought back in the settings. */
+    void hide(App app) {
+        Fix f = Fix.load(this, app.key);
+        f.hidden = true;
+        f.save(this, app.key);
+        store.rescan();
+        say(Str.s(R.string.hidden_now));
+    }
+
+    void share(App app) {
+        Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, app.own + "\nhttps://play.google.com/store/apps/details?id=" + app.name.getPackageName());
+        start(Intent.createChooser(i, app.label), -1);
+    }
+
+    /** A screen of the phone; some phones do not have the first one. */
+    void open(Intent i, Intent other) {
+        try {
+            startActivity(i);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            if (other != null) start(other, -1);
+            else say(Str.s(R.string.not_here));
+        }
+    }
+
+    /** When the menu is gone: it should not be in the picture. */
+    void shot() {
+        if (Build.VERSION.SDK_INT < 28 || !LockService.ready()) say(Str.s(R.string.turn_on_lock));
+        else home.postDelayed(LockService::shot, 420);
     }
 
     void fix(App app) { start(new Intent(this, FixActivity.class).putExtra("key", app.key), -1); }

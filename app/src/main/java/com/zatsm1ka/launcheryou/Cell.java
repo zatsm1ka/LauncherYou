@@ -5,7 +5,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
@@ -57,8 +56,10 @@ final class Cell extends View {
         spins = wall && cfg.spin > 0 && !cfg.turbo && Art.turns(cfg.shape) > 0;
         size = cfg.iconPx(c);
         text.setTextSize(cfg.text * dp);
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        text.setTypeface(cfg.face());
         text.setTextAlign(Paint.Align.CENTER);
+        // an own color is as light or as dark as the usual one, so it can be read on the same ground
+        if (cfg.textHue >= 0) color = Tone.of(Tone.lch(color)[0] > 50 ? 86 : 30, cfg.textHue == 360 ? 0 : 42, Math.toRadians(cfg.textHue));
         text.setColor(color);
         if (wall && !cfg.turbo && Tone.lch(color)[0] > 50) text.setShadowLayer(3 * dp, 0, dp, 0x90000000);
         press = new Spring(.32f, .55f, 1, v -> {

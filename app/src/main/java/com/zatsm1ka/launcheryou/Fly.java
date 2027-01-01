@@ -38,7 +38,6 @@ final class Fly {
     private final Path path = new Path();
     private final RectF at = new RectF();
     private final Matrix turn = new Matrix();
-    private final float[] x = new float[4], y = new float[4];
 
     Fly(int style, int shape, Bitmap icon, int other, float dp) {
         this.style = style;
@@ -57,8 +56,8 @@ final class Fly {
     /** @param to the icon, @param w and h the whole screen, @param v 0 is the icon, 1 the open app, a bounce goes below 0
      *  @param lost there is no such icon here: the picture melts away at the end */
     void draw(Canvas c, RectF to, float w, float h, float v, boolean lost) {
-        // a little ahead: the last hundredths of a spring take long
-        float e = clip(v * 1.05f), cx = to.centerX(), cy = to.centerY(), size = to.width() * (1 + .18f * e), seen = 1 - clip((e - .72f) / .22f);
+        // a little ahead: the last hundredths of a spring take long. And a soft beginning: a spring leaves at full strength
+        float e = soft(clip(v * 1.06f)), cx = to.centerX(), cy = to.centerY(), size = to.width() * (1 + .18f * e), seen = 1 - clip((e - .72f) / .22f);
         if (v > 0) {
             float k = clip((e - .28f) / .5f);
             paint.setColor(Art.fade(paper == 0 ? body : Ui.blend(body, paper, k * k * (3 - 2 * k)), Math.round(255 * clip(v * 7))));
@@ -93,21 +92,10 @@ final class Fly {
                     break;
                 }
                 default: {
-                    // the edge far from the icon goes ahead, the near one is still held by it
-                    float place = cy / h * 2 - 1;
-                    boolean up = place > -.1f;
-                    float late = style == CARD ? e : (float) Math.pow(e, 1.5f + .8f * Math.max(.25f, Math.abs(place)));
-                    float above = up ? e : late, below = up ? late : e, top = mix(to.top, 0, e), low = mix(to.bottom, h, e);
-                    x[0] = mix(to.left, 0, above);
-                    x[1] = mix(to.right, w, above);
-                    x[2] = mix(to.right, w, below);
-                    x[3] = mix(to.left, 0, below);
-                    y[0] = y[1] = top;
-                    y[2] = y[3] = low;
-                    corners(e);
+                    body(to, w, h, e, style == CARD ? 0 : 1);
                     c.drawPath(path, paint);
-                    cx = (x[0] + x[1] + x[2] + x[3]) / 4;
-                    cy = (top + low) / 2;
+                    cx = mx;
+                    cy = my;
                 }
             }
         } else {
@@ -121,35 +109,59 @@ final class Fly {
         c.drawBitmap(icon, null, at, paint);
     }
 
-    /** Four points with round corners. A quarter of a circle where the sides are straight, softer where they lean. */
-    private void corners(float e) {
+    /** Flat at the icon, so that it lets go without a jerk; the end stays as it is. */
+    private static float soft(float e) { return e * e * (1.9f - .9f * e) * .55f + e * .45f; }
+
+    /** The middle of the last outline: the sign stands there. */
+    private float mx, my;
+
+    /**
+     * From the icon to the whole screen. The end far from the icon runs ahead as a round dome, the one next to it is still narrow and
+     * held back, and the sides between them are one soft line: a drop that is pulled out. An icon in the middle grows evenly.
+     * @param pull 0 for a plain card, 1 for a drop
+     */
+    private void body(RectF to, float w, float h, float e, float pull) {
+        float place = to.centerY() / h * 2 - 1, held = pull * 1.25f * Math.abs(place);
+        float late = (float) Math.pow(e, 1 + held * (1 - .35f * e)), up = place > 0 ? e : late, low = place > 0 ? late : e;
+        float t = mix(to.top, 0, e), b = mix(to.bottom, h, e);
+        float tl = mix(to.left, 0, up), tr = mix(to.right, w, up), bl = mix(to.left, 0, low), br = mix(to.right, w, low);
+        // first a pill, then the corners of a window, at the very end the whole screen is covered
+        float k = clip(e * 1.25f), out = clip((e - .74f) / .26f), most = (1 - out * out * (3 - 2 * out)) * 46 * dp;
+        k = k * k * (3 - 2 * k);
+        float a = mix((tr - tl) * .5f, Math.min(most, (tr - tl) * .5f), k), c = mix((br - bl) * .5f, Math.min(most, (br - bl) * .5f), k);
+        // at the icon itself it is as round as the icon
+        float flat = .72f + .28f * clip(e * 5), fit = Math.min(1, (b - t) / Math.max(1, a + c));
+        a *= Math.min(flat, fit);
+        c *= Math.min(flat, fit);
+        float q = .4477f, mid = (t + a + b - c) / 2;
         path.rewind();
-        for (int i = 0; i < 4; i++) {
-            int a = (i + 3) % 4, b = (i + 1) % 4;
-            float side = Math.min(Math.abs(i < 2 ? x[1] - x[0] : x[2] - x[3]), y[2] - y[0]);
-            float r = Math.min(side / 2, mix(side / 2, 50 * dp, e) * (1 - clip((e - .86f) / .14f)));
-            float ax = x[a] - x[i], ay = y[a] - y[i], bx = x[b] - x[i], by = y[b] - y[i];
-            float ka = r / Math.max(1, (float) Math.hypot(ax, ay)), kb = r / Math.max(1, (float) Math.hypot(bx, by));
-            float px = x[i] + ax * ka, py = y[i] + ay * ka;
-            if (i == 0) path.moveTo(px, py);
-            else path.lineTo(px, py);
-            path.cubicTo(x[i] + ax * ka * .45f, y[i] + ay * ka * .45f, x[i] + bx * kb * .45f, y[i] + by * kb * .45f, x[i] + bx * kb, y[i] + by * kb);
-        }
+        path.moveTo(tl + a, t);
+        path.lineTo(tr - a, t);
+        path.cubicTo(tr - a * q, t, tr, t + a * q, tr, t + a);
+        path.cubicTo(tr, mid, br, mid, br, b - c);
+        path.cubicTo(br, b - c * q, br - c * q, b, br - c, b);
+        path.lineTo(bl + c, b);
+        path.cubicTo(bl + c * q, b, bl, b - c * q, bl, b - c);
+        path.cubicTo(bl, mid, tl, mid, tl, t + a);
+        path.cubicTo(tl, t + a * q, tl + a * q, t, tl + a, t);
         path.close();
+        mx = (tl + tr + bl + br) / 4;
+        my = (t + b) / 2;
     }
 
     private static Bitmap mask;
-    private static int masked = -1;
+    private static String masked = "";
 
     /** A shape as a ready picture: a big path with hollows is slow to draw in every frame, a picture is not. */
     static synchronized Bitmap mask(int shape) {
-        if (masked == shape) return mask;
+        String key = Art.key(shape);
+        if (masked.equals(key)) return mask;
         mask = Bitmap.createBitmap(512, 512, Bitmap.Config.ALPHA_8);
         // one empty line around keeps the edge smooth when it turns
         Canvas c = new Canvas(mask);
         c.translate(1, 1);
         c.drawPath(Art.plate(shape, 510), new Paint(Paint.ANTI_ALIAS_FLAG));
-        masked = shape;
+        masked = key;
         return mask;
     }
 

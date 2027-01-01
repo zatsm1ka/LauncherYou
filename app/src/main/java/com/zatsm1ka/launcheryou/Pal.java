@@ -4,6 +4,8 @@ package com.zatsm1ka.launcheryou;
 final class Pal {
     boolean dark;
     int card, card2, primary, onPrimary, primaryC, onPrimaryC, second, onSecond, third, onThird, text, text2;
+    /** Only for icons: how the plate goes over into another color, and the other ends for a card and an accent plate. */
+    int grad, card3, primary3;
 
     /**
      * @param accent main color; its hue also tints the cards

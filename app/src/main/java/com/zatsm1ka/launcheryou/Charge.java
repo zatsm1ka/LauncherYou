@@ -35,6 +35,7 @@ final class Charge extends BroadcastReceiver {
             int level = level(c);
             if (!HomeActivity.charged(level)) SwipeService.charged(level);
         }
+        IslandService.charged(level(c));
     }
 
     static int level(Context c) {

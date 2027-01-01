@@ -1,0 +1,5 @@
+{"v": 1, "themes": [
+{"id": 1, "name": "Лаванда", "by": "LauncherYou", "look": "shape=12\nshapes=8.10.50.0\nlook=1\nlookMenu=1\nhue=300\ngrad=1\ngradHue=250\nicon=106\n"},
+{"id": 2, "name": "Закат", "by": "LauncherYou", "look": "shape=3\nlook=2\nlookMenu=1\nhue=45\ngrad=2\ngradHue=5\nicon=104\n"},
+{"id": 3, "name": "Мята", "by": "LauncherYou", "look": "shape=12\nshapes=4.14.62.45\nlook=1\nlookMenu=1\nhue=165\ngrad=3\ngradHue=210\nicon=108\nlabels=false\n"}
+]}

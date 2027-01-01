@@ -18,7 +18,8 @@ public final class FixActivity extends Activity {
     private Ui ui;
     private App app;
     private Fix fix;
-    private Drawable raw;
+    private Drawable raw, mine;
+    private static final int PICK = 1;
     private ImageView now;
     private EditText name;
     private boolean first = true;
@@ -35,13 +36,14 @@ public final class FixActivity extends Activity {
         }
         fix = Fix.load(this, key);
         raw = Store.get(this).raw(app);
+        mine = fix.picture == 0 ? null : Fix.picture(this, key);
         show(0);
     }
 
     private Bitmap picture(Fix f) {
         Cfg c = Cfg.load(this);
         int kind = f.kind == Fix.SAME ? c.look : f.kind;
-        return Store.get(this).face(app.name, raw, ui.px(104), c, kind, f, Look.icons(this, c));
+        return Store.get(this).face(app.name, f.picture != 0 && mine != null ? mine : raw, ui.px(104), c, kind, f, Look.icons(this, c));
     }
 
     private void show(int y) {
@@ -83,6 +85,21 @@ public final class FixActivity extends Activity {
         bar(c, Str.s(R.string.higher), fix.up, -20, 20, "", n -> fix.up = n);
 
         c = ui.card(body);
+        ui.section(c, Str.s(R.string.own_picture));
+        ui.text(c, Str.s(R.string.own_picture2));
+        c.addView(ui.button(Str.s(mine == null ? R.string.from_gallery : R.string.other_picture), true, v -> {
+            try {
+                startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("image/*"), PICK);
+            } catch (android.content.ActivityNotFoundException e) {
+                say(R.string.no_files);
+            }
+        }), Ui.gap(ui.px(12)));
+        if (mine != null) c.addView(ui.button(Str.s(R.string.picture_off), false, v -> {
+            put(null);
+            again();
+        }), Ui.gap(ui.px(8)));
+
+        c = ui.card(body);
         ui.section(c, Str.s(R.string.name));
         name = ui.field(app.own, fix.name, 1);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(30)});
@@ -93,6 +110,7 @@ public final class FixActivity extends Activity {
         ui.hint(c, Str.s(R.string.hide_about));
 
         body.addView(ui.button(Str.s(R.string.undo), false, v -> {
+            put(null);
             fix = new Fix();
             name.setText("");
             again();
@@ -101,6 +119,53 @@ public final class FixActivity extends Activity {
         scroll.post(() -> scroll.scrollTo(0, y));
         if (first) ui.enter(body);
         first = false;
+    }
+
+    private void say(int s) { android.widget.Toast.makeText(this, Str.s(s), android.widget.Toast.LENGTH_LONG).show(); }
+
+    private void put(Bitmap b) {
+        try {
+            Fix.picture(this, app.key, b);
+            fix.picture = b == null ? 0 : Math.max(1, Fix.load(this, app.key).picture);
+            mine = b == null ? null : Fix.picture(this, app.key);
+        } catch (java.io.IOException e) {
+            say(R.string.failed);
+        }
+    }
+
+    /** A photo may have many millions of points: it is read small at once. */
+    private Bitmap read(android.net.Uri from) throws java.io.IOException {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        try (java.io.InputStream in = getContentResolver().openInputStream(from)) {
+            android.graphics.BitmapFactory.decodeStream(in, null, o);
+        }
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = 1;
+        while (Math.min(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= 384) o.inSampleSize *= 2;
+        Bitmap b;
+        try (java.io.InputStream in = getContentResolver().openInputStream(from)) {
+            b = android.graphics.BitmapFactory.decodeStream(in, null, o);
+        }
+        if (b == null) throw new java.io.IOException("no picture");
+        // the middle of it, as a square
+        int s = Math.min(b.getWidth(), b.getHeight()), n = Math.min(s, 384), x = (b.getWidth() - s) / 2, y = (b.getHeight() - s) / 2;
+        Bitmap out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        new android.graphics.Canvas(out).drawBitmap(b, new android.graphics.Rect(x, y, x + s, y + s), new android.graphics.Rect(0, 0, n, n), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+        return out;
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, android.content.Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != PICK || result != RESULT_OK || data == null || data.getData() == null || app == null) return;
+        try {
+            put(read(data.getData()));
+            again();
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+            android.util.Log.i("LauncherYou", "picture", e);
+            say(R.string.failed);
+        }
     }
 
     /** The new picture answers with a little jump. */

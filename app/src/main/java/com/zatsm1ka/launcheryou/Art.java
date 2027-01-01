@@ -27,6 +27,24 @@ final class Art {
     static final String BOLT = "M420-360H260l300-520-40 320h180L380-80l40-280Z";
     static final String BACK = "m274-450 227 227q9 9 9 21t-9 21q-9 9-21 9t-21-9L181-459q-5-5-7-10t-2-11q0-6 2-11t7-10l278-278q9-9 21-9t21 9q9 9 9 21t-9 21L274-510h496q13 0 21.5 8.5T800-480q0 13-8.5 21.5T770-450H274Z";
 
+    static final String TORCH = "M240-764v-56q0-24.75 17.63-42.38Q275.25-880 300-880h360q24.75 0 42.38 17.62Q720-844.75 720-820v56H240Zm276 423.18q15-14.83 15-36Q531-398 516.18-413q-14.83-15-36-15Q459-428 444-413.18q-15 14.83-15 36Q429-356 443.82-341q14.83 15 36 15Q501-326 516-340.82ZM330-140v-383l-80-117q-5.38-7.73-7.69-16.23Q240-664.73 240-674v-30h480v30q0 9.27-2.31 17.77T710-640l-80 117v383q0 24.75-17.62 42.37Q594.75-80 570-80H390q-24.75 0-42.37-17.63Q330-115.25 330-140Z";
+    static final String WIFI = "M417-154q-27-27-27-63t27-63q27-27 63-27t63 27q27 27 27 63t-27 63q-27 27-63 27t-63-27Zm209-378.5Q694-505 757-451q14 12 15 30.5T759-388q-14 14-32 13t-33-13q-53-44-106.5-63T480-470q-54 0-107.5 19T266-388q-15 12-33 13t-32-13q-14-14-13-32.5t15-30.5q63-54 131-81.5T480-560q78 0 146 27.5Zm95.5-219Q835-703 926-622q14 13 15.5 31.5T929-558q-14 14-33.5 13.5T861-558q-83-70-178-111t-203-41q-108 0-203 41T99-558q-15 13-34 13.5T32-558q-14-14-13-32.5T34-622q91-81 204.5-129.5T480-800q128 0 241.5 48.5Z";
+    static final String BLUE = "M450-136v-272L277-235q-9 9-21 9t-21-9q-9-9-9-21t9-21l203-203-203-203q-9-9-9-21t9-21q9-9 21-9t21 9l173 173v-272q0-14 9.5-22t20.5-8q5 0 10.5 2t10.5 7l172 172q5 5 7 10t2 11q0 6-2 11t-7 10L522-480l151 151q5 5 7 10t2 11q0 6-2 11t-7 10L501-115q-5 5-10.5 7t-10.5 2q-11 0-20.5-8t-9.5-22Zm60-416 100-100-100-98v198Zm0 342 100-98-100-100v198Z";
+    static final String VOLUME = "M780-481q0-94-52.5-169T590-759q-12-5-17-16t0-22q5-12 17.5-16.5t25.5.5q101 41 162.5 131T840-481q0 111-61.5 201T616-149q-13 5-25.5.5T573-165q-5-11 0-22t17-16q85-34 137.5-109T780-481ZM280-360H150q-13 0-21.5-8.5T120-390v-180q0-13 8.5-21.5T150-600h130l149-149q14-14 32.5-6.5T480-728v496q0 20-18.5 27.5T429-211L280-360Zm380-120q0 52-26 94t-73 64q-8 4-14.5-1t-6.5-13v-289q0-8 6.5-13t14.5-1q47 22 73 65t26 94Z";
+    static final String CAMERA = "M480-267q72 0 121-49t49-121q0-73-49-121.5T480-607q-73 0-121.5 48.5T310-437q0 72 48.5 121T480-267Zm0-60q-48 0-79-31.5T370-437q0-48 31-79t79-31q47 0 78.5 31t31.5 79q0 47-31.5 78.5T480-327ZM140-120q-24 0-42-18t-18-42v-513q0-23 18-41.5t42-18.5h147l55-66q8-11 20-16t26-5h184q14 0 26 5t20 16l55 66h147q23 0 41.5 18.5T880-693v513q0 24-18.5 42T820-120H140Z";
+    static final String ALARM = "M512-450v-160q0-13-8.5-21.5T482-640q-13 0-21.5 8.5T452-610v172q0 6 2 11t7 10l118 118q9 9 21 9t21-9q9-9 9-21t-9-21L512-450ZM339.5-110q-65.5-28-114-77t-77-114Q120-366 120-441q0-74 28.5-139.5t77-114.5q48.5-49 114-77T479-800q74 0 139.5 28T733-695q49 49 77 114.5T838-441q0 75-28 140t-77 114q-49 49-114.5 77T479-82q-74 0-139.5-28ZM71-688q-9-9-8.5-21t9.5-21l121-117q9-8 21.5-7.5T235-846q9 9 8.5 21t-9.5 21L113-687q-9 8-21.5 7.5T71-688Zm816 0q-8 8-20.5 8.5T845-687L724-804q-9-8-9.5-20.5T723-846q8-8 20.5-8.5T765-847l121 117q9 8 9.5 20.5T887-688Z";
+    static final String SHOT = "M720-360H620q-8 0-14 6t-6 14q0 8 6 14t14 6h110q13 0 21.5-8.5T760-350v-110q0-8-6-14t-14-6q-8 0-14 6t-6 14v100ZM240-680h100q8 0 14-6t6-14q0-8-6-14t-14-6H230q-13 0-21.5 8.5T200-690v110q0 8 6 14t14 6q8 0 14-6t6-14v-100ZM140-200q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H630v50q0 13-8.5 21.5T600-120H360q-13 0-21.5-8.5T330-150v-50H140Z";
+    static final String TILES = "m289-572 167-267q5-7 11-10.5t14-3.5q8 0 14 3.5t11 10.5l167 267q5 8 4.5 16t-4.5 15q-4 7-10.6 11t-15.4 4H315q-8.8 0-15.4-4T289-541q-4-7-4.5-15t4.5-16ZM706-80q-72.5 0-123.25-50.75T532-254q0-72.5 50.75-123.25T706-428q72.5 0 123.25 50.75T880-254q0 72.5-50.75 123.25T706-80Zm-586-55v-244q0-12.75 8.63-21.38Q137.25-409 150-409h244q12.75 0 21.38 8.62Q424-391.75 424-379v244q0 12.75-8.62 21.37Q406.75-105 394-105H150q-12.75 0-21.37-8.63Q120-122.25 120-135Z";
+    static final String SHARE = "M686-80q-47.5 0-80.75-33.25T572-194q0-8 5-34L278-403q-16.28 17.34-37.64 27.17Q219-366 194-366q-47.5 0-80.75-33T80-480q0-48 33.25-81T194-594q24 0 45 9.3 21 9.29 37 25.7l301-173q-2-8-3.5-16.5T572-766q0-47.5 33.25-80.75T686-880q47.5 0 80.75 33.25T800-766q0 47.5-33.25 80.75T686-652q-23.27 0-43.64-9Q622-670 606-685L302-516q3 8 4.5 17.5t1.5 18q0 8.5-1 16t-3 15.5l303 173q16-15 36.09-23.5 20.1-8.5 43.07-8.5Q734-308 767-274.75T800-194q0 47.5-33.25 80.75T686-80Z";
+    static final String HIDE = "M794-86 648-229q-41 15-83 22t-85 7q-136 0-247-75.5T56-471q-4-7-5.5-14T49-500q0-8 1.5-15t5.5-14q26-46 56-89t70-78L77-801q-9-9-9-21t9-21q9-9 21.5-9t21.5 9l716 716q8 8 8 19.5T836-87q-8 10-20.5 10T794-86ZM480-330q14 0 28.5-2t28.5-8L320-557q-5 14-7.5 28.5T310-500q0 71 49.5 120.5T480-330Zm5-470q135 0 245.5 76T905-528q4 7 5.5 13.5T912-500q0 8-1.5 14.5T905-472q-24 45-53.5 86.5T784-311q-11 10-25 9t-25-12l-93-93q-5-5-6-12.5t2-14.5q7-16 10-32.5t3-33.5q0-71-49.5-120.5T480-670q-17 0-33.5 3T414-657q-7 3-14.5 2t-12.5-6l-59-60q-14-14-10-33.5t23-25.5q35-11 71.5-15.5T485-800Zm72 219q20 20 28.5 46.5T589-480q-1 5-6 7.5t-10-2.5L455-593q-4-4-2.5-9.5t6.5-7.5q26-5 52 2.5t46 26.5Z";
+    static final String PLAY = "M320-258v-450q0-14 9-22t21-8q4 0 8 1t8 3l354 226q7 5 10.5 11t3.5 14q0 8-3.5 14T720-458L366-232q-4 2-8 3t-8 1q-12 0-21-8t-9-22Z";
+    static final String PAUSE = "M615-200q-24.75 0-42.37-17.63Q555-235.25 555-260v-440q0-24.75 17.63-42.38Q590.25-760 615-760h55q24.75 0 42.38 17.62Q730-724.75 730-700v440q0 24.75-17.62 42.37Q694.75-200 670-200h-55Zm-325 0q-24.75 0-42.37-17.63Q230-235.25 230-260v-440q0-24.75 17.63-42.38Q265.25-760 290-760h55q24.75 0 42.38 17.62Q405-724.75 405-700v440q0 24.75-17.62 42.37Q369.75-200 345-200h-55Z";
+    static final String NEXT = "M680-270v-420q0-13 8.5-21.5T710-720q13 0 21.5 8.5T740-690v420q0 13-8.5 21.5T710-240q-13 0-21.5-8.5T680-270Zm-460-27v-366q0-14 9-22t21-8q5 0 9 1.5t8 4.5l263 182q7 5 10 11.5t3 13.5q0 7-3 13.5T530-455L267-273q-4 3-8 4.5t-9 1.5q-12 0-21-8t-9-22Z";
+    static final String PREV = "M220-270v-420q0-13 8.5-21.5T250-720q13 0 21.5 8.5T280-690v420q0 13-8.5 21.5T250-240q-13 0-21.5-8.5T220-270Zm473-3L430-455q-7-5-10-11.5t-3-13.5q0-7 3-13.5t10-11.5l263-182q4-3 8-4.5t9-1.5q12 0 21 8t9 22v366q0 14-9 22t-21 8q-5 0-9-1.5t-8-4.5Z";
+    static final String NOTE = "M286.5-163.5Q243-207 243-270t43.5-106.5Q330-420 393-420q28 0 50.5 8t39.5 22v-420q0-13 8.5-21.5T513-840h174q13 0 21.5 8.5T717-810v75q0 13-8.5 21.5T687-705H543v435q0 63-43.5 106.5T393-120q-63 0-106.5-43.5Z";
+    static final String CLOUD = "M220-477q0 64 27.5 117.5T337-266v-94q0-13 8.5-21.5T367-390q13 0 21.5 8.5T397-360v170q0 13-8.5 21.5T367-160H197q-13 0-21.5-8.5T167-190q0-13 8.5-21.5T197-220h100q-64-48-100.5-108.5T160-477q0-89 46.5-167.5T340-765q11-5 21.5 0t15.5 16q4 11 0 22t-15 16q-62 32-102 94.5T220-477Zm380 317q-50 0-85-35t-35-85q0-48 33-83t81-37q17-36 50.5-58t75.5-22q53 0 91.5 34.5T858-360h2q42 0 71 30t29 69q0 42-29 71.5T860-160H600Zm26-534v94q0 13-8.5 21.5T596-570q-13 0-21.5-8.5T566-600v-170q0-13 8.5-21.5T596-800h170q13 0 21.5 8.5T796-770q0 13-8.5 21.5T766-740H665q41 34 74 80.5t49 97.5q4 12-2.5 23T766-526q-12 2-23-5t-15-19q-14-42-39-77t-63-67Z";
+    static final String IMAGE = "M180-120q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h600q24 0 42 18t18 42v600q0 24-18 42t-42 18H180Zm86-157h429q9 0 13-8t-1-16L590-457q-5-6-12-6t-12 6L446-302l-81-111q-5-6-12-6t-12 6l-86 112q-6 8-2 16t13 8Z";
+
     private static final HashMap<String, Path> PATHS = new HashMap<>();
 
     private Art() {}
@@ -52,17 +70,114 @@ final class Art {
 
     /** Made once for every size; nobody changes it afterwards. */
     static Path plate(int shape, float size) {
-        String key = shape + " " + size;
+        String key = key(shape) + " " + size;
         Path q = PLATES.get(key);
         if (q != null) return q;
         // a slider in the settings asks for many sizes
         if (PLATES.size() > 60) PLATES.clear();
-        PLATES.put(key, q = make(shape, size));
+        PLATES.put(key, q = shape < SHAPES ? make(shape, size) : own(one(shape), size));
+        return q;
+    }
+
+    /** What makes the user's own plate: petals, their depth, from a diamond over a circle to a square, turned by degrees, and the largest circle inside in thousandths. */
+    private static volatile int[][] own = {};
+    private static volatile String ownText = "";
+    static final int OWN = 8;
+
+    /** "6.20.50.0_0.0.90.45": four numbers for each. Broken ones from a file are left out. */
+    static int[][] own(String s) {
+        if (s.equals(ownText)) return own;
+        int[][] now = read(s);
+        own = now;
+        ownText = s;
+        return now;
+    }
+
+    static int[][] read(String s) {
+        java.util.List<int[]> all = new java.util.ArrayList<>();
+        for (String one : s.split("_")) {
+            if (!one.matches("[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{1,3}\\.[0-9]{1,3}") || all.size() == OWN) continue;
+            String[] f = one.split("\\.");
+            int[] v = {Math.min(16, Integer.parseInt(f[0])), Math.min(45, Integer.parseInt(f[1])), Math.min(100, Integer.parseInt(f[2])), Integer.parseInt(f[3]) % 360, 0};
+            if (v[0] < 2) v[0] = 0;
+            v[4] = Math.round(1000 * least(v));
+            all.add(v);
+        }
+        return all.toArray(new int[0][]);
+    }
+
+    static String write(java.util.List<int[]> all) {
+        StringBuilder b = new StringBuilder();
+        for (int[] v : all) b.append(b.length() == 0 ? "" : "_").append(v[0]).append('.').append(v[1]).append('.').append(v[2]).append('.').append(v[3]);
+        return b.toString();
+    }
+
+    private static int[] one(int shape) {
+        int[][] all = own;
+        return shape - SHAPES < all.length ? all[shape - SHAPES] : new int[]{0, 0, 50, 0, 500};
+    }
+
+    /** The same text means the same plate. */
+    static String key(int shape) {
+        if (shape < SHAPES) return String.valueOf(shape);
+        int[] v = one(shape);
+        return "o" + v[0] + "." + v[1] + "." + v[2] + "." + v[3];
+    }
+
+    private static final int POINTS = 240;
+
+    /** The outline, one unit wide, with its middle in the zero point. */
+    private static float[] line(int[] o) {
+        double p = o[2] <= 50 ? 1 + o[2] / 50.0 : 2 * Math.pow(7, (o[2] - 50) / 50.0), k = o[1] / 100.0, turn = Math.toRadians(o[3]);
+        float[] xy = new float[2 * POINTS];
+        float l = 9, t = 9, r = -9, b = -9;
+        for (int i = 0; i < POINTS; i++) {
+            double a = 2 * Math.PI * i / POINTS, d = Math.pow(Math.pow(Math.abs(Math.cos(a)), p) + Math.pow(Math.abs(Math.sin(a)), p), -1 / p);
+            // the first petal looks up
+            if (o[0] > 0) d *= (1 + k * Math.cos(o[0] * (a + Math.PI / 2))) / (1 + k);
+            float x = (float) (d * Math.cos(a + turn)), y = (float) (d * Math.sin(a + turn));
+            xy[2 * i] = x;
+            xy[2 * i + 1] = y;
+            l = Math.min(l, x);
+            r = Math.max(r, x);
+            t = Math.min(t, y);
+            b = Math.max(b, y);
+        }
+        float s = 1 / Math.max(r - l, b - t);
+        for (int i = 0; i < POINTS; i++) {
+            xy[2 * i] = (xy[2 * i] - (l + r) / 2) * s;
+            xy[2 * i + 1] = (xy[2 * i + 1] - (t + b) / 2) * s;
+        }
+        return xy;
+    }
+
+    private static float least(int[] o) {
+        float[] xy = line(o);
+        double d = 1;
+        for (int i = 0; i < POINTS; i++) d = Math.min(d, Math.hypot(xy[2 * i], xy[2 * i + 1]));
+        return (float) Math.min(.49, d - .01);
+    }
+
+    static Path own(int[] o, float size) {
+        float[] xy = line(o);
+        Path q = new Path();
+        for (int i = 0; i < POINTS; i++) {
+            float x = size * (xy[2 * i] + .5f), y = size * (xy[2 * i + 1] + .5f);
+            if (i == 0) q.moveTo(x, y);
+            else q.lineTo(x, y);
+        }
+        q.close();
         return q;
     }
 
     /** Degrees after which a turned plate looks the same again; 0 for those where turning makes no sense. */
     static int turns(int shape) {
+        if (shape >= SHAPES) {
+            int[] o = one(shape);
+            boolean petals = o[0] > 0 && o[1] > 0;
+            if (o[2] == 50) return petals ? 360 / o[0] : 0;
+            return !petals || o[0] % 4 == 0 ? 90 : 360;
+        }
         switch (shape) {
             case CIRCLE: case NONE: return 0;
             case COOKIE: return 40;
@@ -74,10 +189,10 @@ final class Art {
     }
 
     /** The largest circle that stays inside of the plate however it is turned, as a part of its side. */
-    static float inner(int shape) { return shape == FLOWER || shape == CLOVER ? .392f : shape == DIAMOND ? .41f : shape == COOKIE ? .43f : shape == HEXAGON ? .46f : .49f; }
+    static float inner(int shape) { return shape >= SHAPES ? one(shape)[4] / 1000f : shape == FLOWER || shape == CLOVER ? .392f : shape == DIAMOND ? .41f : shape == COOKIE ? .43f : shape == HEXAGON ? .46f : .49f; }
 
     /** Four corners can hold small icons. */
-    static int roomy(int shape) { return shape == COOKIE || shape == FLOWER || shape == DIAMOND || shape == NONE ? SQUARE : shape; }
+    static int roomy(int shape) { return shape >= SHAPES && one(shape)[4] < 455 || shape == COOKIE || shape == FLOWER || shape == DIAMOND || shape == NONE ? SQUARE : shape; }
 
     private static Path corners(float size, float a, float b, float c, float d) {
         Path q = new Path();

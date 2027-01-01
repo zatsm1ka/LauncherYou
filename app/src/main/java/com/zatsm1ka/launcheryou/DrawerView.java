@@ -39,8 +39,11 @@ final class DrawerView extends FrameLayout {
     private final android.widget.HorizontalScrollView belt;
     private final LinearLayout pills;
     private String drawn = "";
-    /** The open folder, null for all apps. */
-    private Shelf shelf;
+    /** The open folder, null for all apps; the one marked in the row of folders, which waits until a swipe is over. */
+    private Shelf shelf, marked;
+    /** Everything under the row of folders, and a picture of it that leaves while the next folder comes. */
+    private final LinearLayout sheet;
+    private final Ghost ghost;
     private final Letters letters;
     private List<App> shown = Collections.emptyList();
     private int bottom;
@@ -105,7 +108,14 @@ final class DrawerView extends FrameLayout {
         often.setBackground(ui.shape(Art.fade(ui.p.card, 170), 26));
         LinearLayout.LayoutParams lo = new LinearLayout.LayoutParams(-1, -2);
         lo.setMargins(ui.px(10), 0, ui.px(10), ui.px(6));
-        column.addView(often, lo);
+        sheet = ui.column();
+        sheet.addView(often, lo);
+        ghost = new Ghost();
+        ghost.setVisibility(GONE);
+        FrameLayout stack = new FrameLayout(a);
+        stack.addView(sheet, new LayoutParams(-1, -1));
+        stack.addView(ghost, new LayoutParams(-1, -1));
+        column.addView(stack, new LinearLayout.LayoutParams(-1, 0, 1));
 
         grid = new GridView(a);
         grid.setNumColumns(cfg.drawerCols);
@@ -132,7 +142,7 @@ final class DrawerView extends FrameLayout {
         empty.setPadding(0, ui.px(48), 0, 0);
         empty.setVisibility(GONE);
         box.addView(empty, new LayoutParams(-1, -2));
-        column.addView(box, new LinearLayout.LayoutParams(-1, 0, 1));
+        sheet.addView(box, new LinearLayout.LayoutParams(-1, 0, 1));
 
         search.addTextChangedListener(new TextWatcher() {
             @Override
@@ -200,7 +210,7 @@ final class DrawerView extends FrameLayout {
         if (!on || !cfg.shelves) return;
         List<Shelf> all = Store.get(a).shelves;
         List<List<App>> in = new ArrayList<>();
-        StringBuilder now = new StringBuilder().append(all.indexOf(shelf));
+        StringBuilder now = new StringBuilder().append(all.indexOf(marked));
         for (Shelf s : all) {
             List<App> four = Store.get(a).on(s);
             if (four.size() > 4) four = four.subList(0, 4);
@@ -211,10 +221,10 @@ final class DrawerView extends FrameLayout {
         if (now.toString().equals(drawn)) return;
         drawn = now.toString();
         pills.removeAllViews();
-        if (!all.isEmpty()) pill(Str.s(R.string.shelf_all), null, shelf == null, null, () -> go(null));
+        if (!all.isEmpty()) pill(Str.s(R.string.shelf_all), null, marked == null, null, () -> go(null));
         for (int i = 0; i < all.size(); i++) {
             Shelf s = all.get(i);
-            pill(ShelvesActivity.title(s), in.get(i), shelf == s, s, () -> go(shelf == s ? null : s));
+            pill(ShelvesActivity.title(s), in.get(i), marked == s, s, () -> go(shelf == s ? null : s));
         }
         pill(all.isEmpty() ? "+ " + Str.s(R.string.new_shelf) : "+", null, false, null, () -> a.shelf(ShelvesActivity.NEW, null)).setContentDescription(Str.s(R.string.new_shelf));
     }
@@ -248,15 +258,135 @@ final class DrawerView extends FrameLayout {
     }
 
     private void go(Shelf to) {
+        settle();
         if (to == shelf) return;
+        List<Shelf> all = Store.get(a).shelves;
+        if (cfg.turbo || getWidth() == 0) {
+            shelf = marked = to;
+            fill();
+            grid.setSelection(0);
+            return;
+        }
+        // it comes from the side where its name stands
+        turn(to, all.indexOf(to) > all.indexOf(shelf) ? 1 : -1);
+        marked = to;
+        fill();
+        reveal();
+        slide.to(1, 0, this::settled);
+    }
+
+    // --- From folder to folder by a swipe, as in Telegram
+
+    /** 0 the old folder, 1 the new one. */
+    private final Spring slide = new Spring(.36f, 1, 0, this::slid);
+    private int way;
+    private Shelf before;
+
+    /** Can a sideways swipe that begins here change the folder? */
+    boolean swipes(float y) {
+        if (!cfg.shelves || search.length() > 0 || Store.get(a).shelves.isEmpty()) return false;
+        int[] at = new int[2];
+        sheet.getLocationInWindow(at);
+        return y >= at[1];
+    }
+
+    /** @param way 1 to the next folder, -1 to the one before. @return false at the end of the row */
+    boolean turn(int way) {
+        settle();
+        List<Shelf> all = Store.get(a).shelves;
+        int to = all.indexOf(shelf) + way;
+        if (to < -1 || to >= all.size()) return false;
+        turn(to < 0 ? null : all.get(to), way);
+        return true;
+    }
+
+    private void turn(Shelf to, int way) {
+        keyboard(false);
+        this.way = way;
+        before = shelf;
+        ghost.take(sheet);
         shelf = to;
         fill();
         grid.setSelection(0);
-        if (cfg.turbo) return;
-        new Spring(.24f, 1, 0, v -> {
-            grid.setAlpha(.2f + .8f * v);
-            grid.setTranslationY((1 - v) * ui.px(14));
-        }).to(1, 0);
+        slide.set(0);
+    }
+
+    /** The finger has gone so far since the swipe began. */
+    void drag(float dx) { slide.set(Math.max(0, Math.min(1, -dx * way / Math.max(1, getWidth())))); }
+
+    /** The finger is lifted. @param speed of the finger in pixels a second */
+    void drop(float speed) {
+        if (ghost.getVisibility() != VISIBLE) return;
+        float v = -speed * way / Math.max(1, getWidth());
+        boolean on = Math.abs(v) > .6f ? v > 0 : slide.value > .32f;
+        if (on) {
+            marked = shelf;
+            fill();
+            reveal();
+            slide.to(1, Math.max(0, v), this::settled);
+        } else slide.to(0, Math.min(0, v), () -> {
+            shelf = before;
+            fill();
+            settled();
+        });
+    }
+
+    private void slid(float v) {
+        float w = getWidth();
+        ghost.setTranslationX(-way * v * w);
+        sheet.setTranslationX(way * (1 - v) * w);
+    }
+
+    private void settled() {
+        ghost.leave();
+        before = null;
+        sheet.setTranslationX(0);
+    }
+
+    /** Ends a movement at once, where it was going. */
+    void settle() {
+        if (ghost.getVisibility() != VISIBLE) return;
+        slide.stop();
+        if (shelf != marked) {
+            shelf = marked;
+            fill();
+        }
+        settled();
+    }
+
+    /** The marked name comes into view. */
+    private void reveal() {
+        belt.post(() -> {
+            for (int i = 0; i < pills.getChildCount(); i++) {
+                View v = pills.getChildAt(i);
+                if (v.isSelected()) belt.smoothScrollTo(v.getLeft() - (belt.getWidth() - v.getWidth()) / 2, 0);
+            }
+        });
+    }
+
+    /** The folder that leaves, as one picture. */
+    private final class Ghost extends View {
+        private android.graphics.Bitmap picture;
+
+        Ghost() { super(DrawerView.this.a); }
+
+        void take(View v) {
+            if (v.getWidth() == 0 || v.getHeight() == 0) return;
+            if (picture == null || picture.getWidth() != v.getWidth() || picture.getHeight() != v.getHeight()) picture = android.graphics.Bitmap.createBitmap(v.getWidth(), v.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+            else picture.eraseColor(0);
+            v.draw(new Canvas(picture));
+            setVisibility(VISIBLE);
+            invalidate();
+        }
+
+        /** Nothing is kept in memory for the next time. */
+        void leave() {
+            setVisibility(GONE);
+            picture = null;
+        }
+
+        @Override
+        protected void onDraw(Canvas c) { if (picture != null) c.drawBitmap(picture, 0, 0, null); }
     }
 
     Shelf shelf() { return search.length() > 0 ? null : shelf; }
@@ -314,8 +444,9 @@ final class DrawerView extends FrameLayout {
             if (now == VISIBLE) requestFocus();
         }
         if (open == 0) {
+            settle();
             if (shelf != null) {
-                shelf = null;
+                shelf = marked = null;
                 fill();
             }
             belt.scrollTo(0, 0);

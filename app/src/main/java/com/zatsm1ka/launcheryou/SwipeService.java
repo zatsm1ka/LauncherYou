@@ -32,14 +32,66 @@ public final class SwipeService extends AccessibilityService implements SharedPr
 
     private WindowManager windows;
     private final Strip[] strips = new Strip[3];
+    /** The main launcher of the phone that hands over to this one; empty when it does not. */
+    private String host = "";
     private Hint hint;
     private ChargeView charge;
 
     static boolean ready() { return on != null; }
 
+    /** The phone goes home by its own swipe now, not by a button or by ours. */
+    static boolean phone(Context c) { return Build.VERSION.SDK_INT >= 29 && android.provider.Settings.Secure.getInt(c.getContentResolver(), "navigation_mode", 0) == 2 || (on == null || !on.host.isEmpty()) && bare(c); }
+
+    /** The launcher that opens with the home button, when it is not this one. */
+    static String other(Context c) {
+        android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
+        String s = r == null || r.activityInfo == null ? "" : r.activityInfo.packageName;
+        // "android" is the question which one to take
+        return s.equals(c.getPackageName()) || s.equals("android") ? "" : s;
+    }
+
+    /** May this app put the buttons of a Xiaomi away? Android gives this right only through a computer. */
+    static boolean secure(Context c) { return c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+
+    /** Puts the buttons away while the swipes work, and brings them back when they stop: nobody is left without a way home. */
+    private void buttons(boolean stop) {
+        // with the phone's own swipes its setting belongs to the phone
+        if (!secure(this) || !host.isEmpty()) return;
+        boolean want = Cfg.prefs(this).getBoolean("nobar", false), away = want && !stop;
+        if (!want && !Cfg.state(this).getBoolean("barless", false) || away == bare(this)) return;
+        try {
+            android.provider.Settings.Global.putInt(getContentResolver(), "force_fsg_nav_bar", away ? 1 : 0);
+            Cfg.state(this).edit().putBoolean("barless", away).apply();
+        } catch (RuntimeException e) {
+            Log.i("LauncherYou", "buttons", e);
+        }
+    }
+
+    /** With the phone's own swipes the service hears of one app only, its main launcher, and of one thing only: that it has come to the front. */
+    private void listen() {
+        host = Cfg.load(this).relay ? other(this) : "";
+        android.accessibilityservice.AccessibilityServiceInfo i = getServiceInfo();
+        if (i == null) return;
+        i.eventTypes = host.isEmpty() ? 0 : AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+        i.packageNames = new String[]{host.isEmpty() ? getPackageName() : host};
+        i.notificationTimeout = 0;
+        setServiceInfo(i);
+    }
+
+    /** Xiaomi with the buttons put away. */
+    static boolean bare(Context c) { return android.provider.Settings.Global.getInt(c.getContentResolver(), "force_fsg_nav_bar", 0) != 0; }
+
     static void front(HomeActivity a) {
         front = new java.lang.ref.WeakReference<>(a);
         if (on == null) return;
+        // another main launcher, or the phone has brought its buttons back
+        if (a != null) {
+            if (Cfg.load(a).relay && !other(a).equals(on.host)) {
+                on.listen();
+                on.lay();
+            }
+            on.buttons(false);
+        }
         // the buttons may have been put away or brought back meanwhile
         if (!java.util.Arrays.equals(on.laid, on.bar())) on.lay();
         else on.sides();
@@ -61,11 +113,20 @@ public final class SwipeService extends AccessibilityService implements SharedPr
         on = this;
         windows = (WindowManager) getSystemService(WINDOW_SERVICE);
         Cfg.prefs(this).registerOnSharedPreferenceChangeListener(this);
+        listen();
+        buttons(false);
         lay();
     }
 
     @Override
-    public void onSharedPreferenceChanged(SharedPreferences p, String key) { if (key == null || key.startsWith("edge")) lay(); }
+    public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+        if (key != null && !key.startsWith("edge") && !key.equals("relay") && !key.equals("nobar")) return;
+        // nobody says who of the listeners hears it first
+        Cfg.version++;
+        listen();
+        buttons(false);
+        lay();
+    }
 
     @Override
     public void onConfigurationChanged(Configuration c) {
@@ -73,8 +134,19 @@ public final class SwipeService extends AccessibilityService implements SharedPr
         if (windows != null) lay();
     }
 
+    /** The swipe home has brought the main launcher: this one takes its place at once. */
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent e) {}
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (host.isEmpty() || e.getPackageName() == null || !host.contentEquals(e.getPackageName()) || front.get() != null) return;
+        // the recent apps of Xiaomi and others live in the same app: they stay
+        String what = (e.getClassName() + " " + e.getText() + " " + e.getContentDescription()).toLowerCase(java.util.Locale.ROOT);
+        if (what.matches("(?s).*(recent|overview|taskview|недавн|останні|dialog|popup|toast).*")) return;
+        try {
+            startActivity(new android.content.Intent(this, HomeActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (RuntimeException x) {
+            Log.i("LauncherYou", "relay", x);
+        }
+    }
 
     @Override
     public void onInterrupt() {}
@@ -82,6 +154,7 @@ public final class SwipeService extends AccessibilityService implements SharedPr
     @Override
     public void onDestroy() {
         if (on == this) on = null;
+        buttons(true);
         if (windows != null) {
             Cfg.prefs(this).unregisterOnSharedPreferenceChangeListener(this);
             for (int i = 0; i < 3; i++) {
@@ -132,8 +205,7 @@ public final class SwipeService extends AccessibilityService implements SharedPr
     /** Left, right and lower side of the bar with the buttons; 0 where it is not or only a thin line is left. */
     private int[] bar() {
         int[] o = new int[3];
-        // Xiaomi with the buttons put away
-        if (android.provider.Settings.Global.getInt(getContentResolver(), "force_fsg_nav_bar", 0) != 0) return o;
+        if (bare(this)) return o;
         if (Build.VERSION.SDK_INT >= 30) {
             android.graphics.Insets i = windows.getMaximumWindowMetrics().getWindowInsets().getInsets(android.view.WindowInsets.Type.navigationBars());
             o[LEFT] = i.left;
@@ -165,7 +237,7 @@ public final class SwipeService extends AccessibilityService implements SharedPr
         for (int i = 0; i < 3; i++) {
             drop(strips[i]);
             strips[i] = null;
-            if (i == LOW ? !c.edgeHome : !c.edgeBack) continue;
+            if (!host.isEmpty() || (i == LOW ? !c.edgeHome : !c.edgeBack)) continue;
             WindowManager.LayoutParams p = i == LOW ? window(-1, wide, SCREEN) : window(wide, tall * 6 / 10, SCREEN);
             if (Build.VERSION.SDK_INT >= 30) p.setFitInsetsTypes(0);
             p.gravity = i == LOW ? Gravity.BOTTOM : Gravity.BOTTOM | (i == LEFT ? Gravity.LEFT : Gravity.RIGHT);
