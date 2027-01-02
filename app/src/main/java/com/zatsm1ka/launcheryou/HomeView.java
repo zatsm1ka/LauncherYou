@@ -295,7 +295,14 @@ final class HomeView extends FrameLayout {
     }
 
     private void addPage() {
-        PageView p = new PageView(a, pages.size(), grid, px(cfg.side), px(5));
+        int pageSide = px(cfg.side);
+        int availW = Math.max(1, a.getResources().getDisplayMetrics().widthPixels - left - right);
+        int availH = Math.max(1, a.getResources().getDisplayMetrics().heightPixels);
+        if (Cfg.wide(a) && availW > availH && availW > px(900) && grid.cols <= 5) {
+            int want = Math.max(px(760), grid.cols * px(136));
+            pageSide = Math.max(pageSide, Math.min(px(120), (availW - want) / 2));
+        }
+        PageView p = new PageView(a, pages.size(), grid, pageSide, px(5));
         pages.add(p);
         pager.addView(p, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -421,32 +428,37 @@ final class HomeView extends FrameLayout {
             v.setScaleX(k);
             v.setScaleY(k);
             v.setAlpha(alpha);
-            fast(v, (k != 1 || !flights.isEmpty()) && alpha > 0 && !(flight != null && flight.covered));
+            fast(v, (k != 1 || !flights.isEmpty() || guest != null) && alpha > 0 && !(flight != null && flight.covered));
         }
     }
 
     /** The pictures of the screen are made before the first frame of a movement, not in the middle of it. */
     private void warm() {
         if (cfg.turbo || drawer.open == 1 || dock == null) return;
-        for (View v : both) {
-            fast(v, true);
-            v.buildLayer();
-        }
+        for (View v : both) fast(v, true);
     }
 
     /** The size of the screen behind an app that is on its way, 0 closed and 1 open. A phone that is at its limit leaves the screen as it is. */
     private float away(float v) { return light ? 1 : 1 - .07f * v; }
 
     private int soft;
+    private final Object[] blurs = new Object[5];
 
     /** The screen gets out of focus behind the app. Only where the phone itself can afford blur. */
     private void soften(float v) {
-        int step = Math.round(Math.max(0, Math.min(1, v)) * 10);
-        if (step == soft || step > 0 && (weak || light || slow > 2 || !a.blurs())) return;
+        int step = Math.round(Math.max(0, Math.min(1, v)) * 4);
+        if (step == soft || step > 0 && (weak || light || slow > 1 || guest != null || !a.blurs())) return;
         soft = step;
         if (android.os.Build.VERSION.SDK_INT >= 31 && dock != null) {
-            float r = step * 1.2f * ui.dp;
-            android.graphics.RenderEffect e = step == 0 ? null : android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL);
+            android.graphics.RenderEffect e;
+            if (step == 0) e = null;
+            else {
+                if (blurs[step] == null) {
+                    float r = step * 2.6f * ui.dp;
+                    blurs[step] = android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL);
+                }
+                e = (android.graphics.RenderEffect) blurs[step];
+            }
             for (View x : both) x.setRenderEffect(e);
         }
     }
@@ -547,6 +559,7 @@ final class HomeView extends FrameLayout {
     boolean stays() { return above != null && tapped != null; }
 
     void launch(App app, boolean menu, View from) {
+        leave(true);
         boolean own = cfg.open != Fly.WINDOW;
         // with own pictures the last app may still be landing while the next one starts
         if (!own || from == null) endLaunch();
@@ -656,13 +669,18 @@ final class HomeView extends FrameLayout {
         if (by != null) {
             meet(by, key, in);
             if (menu) return;
-            if (!light) swing();
+            swing();
             return;
         }
         if (key != null && taken) {
             // a card that shrinks from the whole screen would come after a window that is already gone
-            hop(in != null ? in : home(key));
-            if (!menu && !light) swing();
+            final Cell target = in != null ? in : home(key);
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !SwipeService.phone(a) && target != null) {
+                int delay = Math.round(70 * Math.min(2f, a.animScale()));
+                if (delay > 0) postDelayed(() -> { if (above == null) hop(target); }, delay);
+                else hop(target);
+            } else hop(target);
+            if (!menu && !twice) swing();
             return;
         }
         if (key != null && cfg.open != Fly.WINDOW) {
@@ -726,8 +744,6 @@ final class HomeView extends FrameLayout {
 
     private android.view.SurfaceView guest;
     private Cell guestCell;
-    private boolean guestAnswered;
-    private Runnable guestFallback;
     /** The guest stands in the menu, or on this page. */
     private boolean guestMenu;
     private int guestPage;
@@ -763,18 +779,15 @@ final class HomeView extends FrameLayout {
             hidden = to;
             to.setAlpha(0);
         }
+        g.answer(there, null, this);
         android.util.Log.i("LauncherYou", "gesture: " + g.app + " to " + Math.round(there.centerX()) + ", " + Math.round(there.centerY()) + (to == null ? ", no icon here" : in != null ? ", in the menu" : ""));
-        if (to == null) {
-            g.answer(there, null, this);
-            return;
-        }
+        if (to == null) return;
         final Bitmap icon = app == null ? aboveIcon : in != null ? app.menu : app.icon;
         final android.view.SurfaceView v = new android.view.SurfaceView(a);
         v.setZOrderOnTop(true);
         v.getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
         guest = v;
         guestCell = to;
-        guestAnswered = false;
         guestMenu = in != null;
         guestPage = page();
         v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
@@ -786,12 +799,7 @@ final class HomeView extends FrameLayout {
                     if (icon != null) c.drawBitmap(icon, null, new RectF(0, 0, c.getWidth(), c.getHeight()), new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
                     h.unlockCanvasAndPost(c);
                 }
-                if (guestFallback != null) removeCallbacks(guestFallback);
-                guestFallback = null;
-                if (guest == v && !guestAnswered) {
-                    guestAnswered = true;
-                    g.answer(there, v.getSurfaceControl(), HomeView.this);
-                }
+                if (guest == v) g.answer(there, v.getSurfaceControl(), HomeView.this);
             }
 
             @Override
@@ -804,15 +812,8 @@ final class HomeView extends FrameLayout {
         lp.leftMargin = Math.round(r.left);
         lp.topMargin = Math.round(r.top);
         addView(v, lp);
-        guestFallback = () -> {
-            if (guest == v && !guestAnswered) {
-                guestAnswered = true;
-                g.answer(there, null, HomeView.this);
-            }
-        };
-        postDelayed(guestFallback, 80);
         // whatever the system does, the icon comes back
-        postDelayed(leave, 900);
+        postDelayed(leave, 750);
     }
 
     /** The system has finished. */
@@ -832,15 +833,10 @@ final class HomeView extends FrameLayout {
 
     private void leave(boolean now) {
         removeCallbacks(leave);
-        if (guestFallback != null) {
-            removeCallbacks(guestFallback);
-            guestFallback = null;
-        }
         if (guest == null) return;
         final View v = guest;
         guest = null;
         guestCell = null;
-        guestAnswered = false;
         if (hidden != null) hidden.setAlpha(1);
         hidden = null;
         if (now) {
@@ -1043,7 +1039,7 @@ final class HomeView extends FrameLayout {
             flights.remove(this);
             if (flight == this) flight = null;
             // nothing else runs on the way back: if even that is not smooth, first the blur is given up, then all that moves behind the card
-            if (!opening && !hurry && frames > 6 && Spring.pace == 1 && flights.isEmpty()) {
+            if (!hurry && frames > 6 && Spring.pace == 1 && flights.isEmpty()) {
                 double each = (last - first) / 1e6 / (frames - 1);
                 int was = slow;
                 if (each > 24) slow = Math.min(6, slow + 1);
@@ -1118,8 +1114,8 @@ final class HomeView extends FrameLayout {
             to.set(w / 2 + (from.left - w / 2) * z, h / 2 + (from.top - h / 2) * z, w / 2 + (from.right - w / 2) * z, h / 2 + (from.bottom - h / 2) * z);
             float sv = Math.max(0, v);
             float il = to.left * (1 - v), it = to.top * (1 - v), ir = to.right + (w - to.right) * v, ib = to.bottom + (h - to.bottom) * v;
-            float px = a.aimX * w, py = a.aimY * h, sc = .17f + .83f * sv;
-            float wl = px - px * sc, wt = py - py * sc, wr = px + (w - px) * sc, wb = py + (h - py) * sc;
+            float pivX = (a.aimX - .085f) / .83f * w, pivY = (a.aimY - .085f) / .83f * h, sc = .17f + .83f * sv;
+            float wl = pivX * (1 - sc), wt = pivY * (1 - sc), wr = pivX + (w - pivX) * sc, wb = pivY + (h - pivY) * sc;
             float blend = Math.max(0, Math.min(1, (v - .12f) / .43f));
             now.set(il + (wl - il) * blend, it + (wt - it) * blend, ir + (wr - ir) * blend, ib + (wb - ib) * blend);
             if (v > 0) {
@@ -1195,7 +1191,6 @@ final class HomeView extends FrameLayout {
         }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                leave(true);
                 if (spins && cfg.spin == 1 && drawer.open == 0) {
                     if (spinning) until = android.os.SystemClock.uptimeMillis() + 8000;
                     else spin(true);

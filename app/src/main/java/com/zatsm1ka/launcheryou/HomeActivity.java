@@ -47,6 +47,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
     private Gesture gesture;
     /** Exact quantized center of out_XX_YY so Launch card stays locked to the closing window. */
     float aimX = .5f, aimY = .5f;
+    private Object backCallback;
+    private long sentAt;
+    private final Runnable reclaimRun = this::reclaim;
 
     @Override
     protected void onPause() {
@@ -60,13 +63,19 @@ public final class HomeActivity extends Activity implements Store.Listener {
             lastKey = "";
             if (home != null) home.calm();
         } else if (abortUntil > 0 && android.os.SystemClock.uptimeMillis() < abortUntil && !isFinishing() && !isDestroyed()) {
-            abortUntil = 0;
             reclaiming = true;
             reclaim();
+            later.removeCallbacks(reclaimRun);
+            later.postDelayed(reclaimRun, 90);
         }
     }
 
     private void reclaim() {
+        if (resumed || isFinishing() || isDestroyed() || abortUntil == 0 || android.os.SystemClock.uptimeMillis() >= abortUntil) {
+            reclaiming = false;
+            abortUntil = 0;
+            return;
+        }
         Intent back = homely
                 ? new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 : new Intent(this, HomeActivity.class).putExtra("guest", true);
@@ -81,11 +90,12 @@ public final class HomeActivity extends Activity implements Store.Listener {
 
     void abortLaunch() {
         boolean hadNext = next != null;
+        long now = android.os.SystemClock.uptimeMillis();
         forget();
         lastLaunch = 0;
         lastKey = "";
-        if (!hadNext && resumed && home != null && home.launching()) {
-            abortUntil = android.os.SystemClock.uptimeMillis() + 1500;
+        if (!hadNext && (resumed && home != null && home.launching() || sentAt > 0 && now - sentAt < 900)) {
+            abortUntil = now + 1500;
         }
         if (home != null && home.launching()) {
             if (home.drawer.open > 0 && !home.stays()) home.openDrawer(false);
@@ -175,6 +185,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         super.onCreate(b);
         Spring.pace = Log.isLoggable("LauncherSlow", Log.VERBOSE) ? 8 : 1;
         homely = getIntent() != null && getIntent().hasCategory(Intent.CATEGORY_HOME);
+        gesture = Gesture.of(getIntent());
         // the screen of the other kind is of no use any more, see SwipeService.open()
         HomeActivity old = alive.get();
         if (old != null && old != this && old.homely != homely && !old.isFinishing() && !old.isDestroyed()) old.finishAndRemoveTask();
@@ -187,6 +198,11 @@ public final class HomeActivity extends Activity implements Store.Listener {
         // a tablet is held as one likes
         if (!Cfg.wide(this)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         show();
+        if (Build.VERSION.SDK_INT >= 33) {
+            android.window.OnBackInvokedCallback cb = this::onBackPressed;
+            backCallback = cb;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+        }
     }
 
     @Override
@@ -210,6 +226,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
     }
 
     private void show() {
+        setRequestedOrientation(Cfg.wide(this) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         state = state();
         look = lookState();
         Cfg cfg = Cfg.load(this);
@@ -252,6 +269,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         store.awake(true);
         Dots.changed = () -> { if (home != null) home.dots(); };
         if (home != null && Cfg.load(this).dots) home.dots();
+        if (!Dots.bound) Dots.wake(this);
         registerReceiver(saver, new android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
         later.removeCallbacks(deaf);
         // the way home comes first, news of the widgets half a second later
@@ -291,6 +309,10 @@ public final class HomeActivity extends Activity implements Store.Listener {
     protected void onStop() {
         super.onStop();
         away = true;
+        if (abortUntil > 0 && android.os.SystemClock.uptimeMillis() < abortUntil && !isFinishing() && !isDestroyed()) {
+            reclaiming = true;
+            reclaim();
+        }
         forget();
         swiped = false;
         unregisterReceiver(saver);
@@ -306,9 +328,12 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        later.removeCallbacks(reclaimRun);
         if (wrong()) return;
         if (reclaiming) {
             reclaiming = false;
+            abortUntil = 0;
+            sentAt = 0;
             gesture = null;
             homeKey = false;
             away = false;
@@ -320,13 +345,15 @@ public final class HomeActivity extends Activity implements Store.Listener {
             return;
         }
         abortUntil = 0;
+        sentAt = 0;
         if (!state.equals(state())) {
             if (!look.equals(lookState())) store.rescan();
             show();
         }
         // also when the app has not covered the screen yet: a quick press on home turns the movement back
         swiped = gesture != null;
-        boolean taken = SwipeService.phone(this) && (homeKey || away && Build.VERSION.SDK_INT >= 34);
+        boolean taken = Build.VERSION.SDK_INT >= 33 && (away || homeKey)
+                || SwipeService.phone(this) && (homeKey || away);
         // a new start is already asked for: the screen does not come back in between
         if (home.getWidth() > 0 && next == null && (away || home.launching() || gesture != null)) home.comeBack(gesture, taken);
         gesture = null;
@@ -375,6 +402,10 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCallback);
+            backCallback = null;
+        }
         later.removeCallbacksAndMessages(null);
         deaf();
         if (store.listener == this) store.listener = null;
@@ -459,11 +490,11 @@ public final class HomeActivity extends Activity implements Store.Listener {
         }
         if (!turbo) home.launch(app, home.drawer.open > .5f, from);
         // while the last app is still leaving the system would show the next one without any movement
-        long guard = turbo ? 0 : Math.max(0, shownAt + (swiped ? 340 : 220) - now);
+        long guard = turbo || shownAt == 0 ? 0 : Math.max(0, shownAt + (swiped ? 280 : SwipeService.phone(this) ? 260 : 180) - now);
         // the picture goes ahead: once the app is there many phones stop the launcher at once. By now it covers the screen,
         // earlier it would hang there unfinished
         long flyWait = !turbo && !r.isEmpty() && cfg.open != Fly.WINDOW
-                ? Math.round((Cfg.light(this, cfg) ? 380 : 560) * cfg.opening() * Spring.pace) : 0;
+                ? Math.round((Cfg.light(this, cfg) ? 450 : 560) * cfg.opening() * Spring.pace) : 0;
         long wait = Math.max(guard, flyWait);
         readyAt = now + flyWait;
         forget();
@@ -502,8 +533,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
     /** The window has landed: a waiting start goes as soon as its card is ready. */
     void landed() {
         swiped = false;
+        shownAt = 0;
         if (next == null) return;
-        long left = Math.max(40, readyAt - android.os.SystemClock.uptimeMillis());
+        long left = Math.max(16, readyAt - android.os.SystemClock.uptimeMillis());
         home.removeCallbacks(next);
         // the system needs a moment to put its own things away
         home.postDelayed(next, left);
@@ -558,6 +590,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         }
         try {
             ((LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE)).startMainActivity(app.name, app.user, r.isEmpty() ? null : r, how.toBundle());
+            sentAt = android.os.SystemClock.uptimeMillis();
             store.used(app);
         } catch (RuntimeException e) {
             Log.w("LauncherYou", "launch " + app.key, e);

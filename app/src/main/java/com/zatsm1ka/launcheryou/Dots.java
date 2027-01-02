@@ -19,7 +19,8 @@ public final class Dots extends NotificationListenerService {
     static volatile boolean bound;
     private static final Map<String, String> ALL = new HashMap<>();
     /** Only integer hashes of notification content are kept (never raw text). */
-    private static final Map<String, Integer> SEEN = new HashMap<>();
+    private static final Map<String, Integer> SEEN_TEXT = new HashMap<>();
+    private static final Map<String, Long> SEEN_WHEN = new HashMap<>();
     private static Set<String> apps = new HashSet<>();
 
     /** @param app profile number and package, "0/com.example" */
@@ -43,14 +44,18 @@ public final class Dots extends NotificationListenerService {
             return;
         }
         ALL.clear();
-        SEEN.clear();
+        SEEN_TEXT.clear();
+        SEEN_WHEN.clear();
         try {
             StatusBarNotification[] now = getActiveNotifications();
             if (now != null) for (StatusBarNotification n : now) {
                 add(n);
                 Notification x = n.getNotification();
                 String[] c = x == null ? null : content(x);
-                if (c != null) SEEN.put(n.getKey(), sig(c, x.when));
+                if (c != null) {
+                    SEEN_TEXT.put(n.getKey(), textSig(c));
+                    SEEN_WHEN.put(n.getKey(), x.when);
+                }
             }
         } catch (RuntimeException e) {
             android.util.Log.i("LauncherYou", "dots", e);
@@ -62,7 +67,8 @@ public final class Dots extends NotificationListenerService {
     public void onListenerDisconnected() {
         bound = false;
         ALL.clear();
-        SEEN.clear();
+        SEEN_TEXT.clear();
+        SEEN_WHEN.clear();
         tell();
     }
 
@@ -71,7 +77,8 @@ public final class Dots extends NotificationListenerService {
         if (!Cfg.load(this).dots && !notes()) return;
         // players and downloads report every second and never have a dot
         if (!n.isClearable()) {
-            SEEN.remove(n.getKey());
+            SEEN_TEXT.remove(n.getKey());
+            SEEN_WHEN.remove(n.getKey());
             if (ALL.remove(n.getKey()) != null) tell();
             return;
         }
@@ -86,8 +93,8 @@ public final class Dots extends NotificationListenerService {
         return c.island > 0 && c.islandNotes;
     }
 
-    private static int sig(String[] c, long when) {
-        return (c[0] + "\0" + c[1]).hashCode() * 31 + Long.hashCode(when);
+    private static int textSig(String[] c) {
+        return (c[0] + "\0" + c[1]).hashCode();
     }
 
     private static String clean(CharSequence s) {
@@ -104,6 +111,21 @@ public final class Dots extends NotificationListenerService {
                 android.os.Bundle last = (android.os.Bundle) msgs[msgs.length - 1];
                 words = clean(last.getCharSequence("text"));
                 title = clean(last.getCharSequence("sender"));
+                if (title.isEmpty() && android.os.Build.VERSION.SDK_INT >= 28) {
+                    android.app.Person p = last.getParcelable("sender_person");
+                    if (p != null) title = clean(p.getName());
+                }
+            } else {
+                CharSequence[] lines = e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+                if (lines != null && lines.length > 0) {
+                    for (int i = lines.length - 1; i >= 0; i--) {
+                        String line = clean(lines[i]);
+                        if (!line.isEmpty()) {
+                            if (words.isEmpty() || lines.length > 1) words = line;
+                            break;
+                        }
+                    }
+                }
             }
             if (title.isEmpty()) title = clean(e.getCharSequence(Notification.EXTRA_TITLE));
             if (title.isEmpty()) title = clean(e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
@@ -127,11 +149,18 @@ public final class Dots extends NotificationListenerService {
         if (all != null && all.getRanking(n.getKey(), r) && (r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT || !r.matchesInterruptionFilter())) return;
         String[] c = content(x);
         if (c == null) return;
-        int nowSig = sig(c, x.when);
-        Integer prev = SEEN.get(n.getKey());
-        if (SEEN.size() > 200) SEEN.clear();
-        SEEN.put(n.getKey(), nowSig);
-        if (had && ((x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 || Integer.valueOf(nowSig).equals(prev))) return;
+        int tSig = textSig(c);
+        Integer prevText = SEEN_TEXT.get(n.getKey());
+        Long prevWhen = SEEN_WHEN.get(n.getKey());
+        if (SEEN_TEXT.size() > 200) {
+            SEEN_TEXT.clear();
+            SEEN_WHEN.clear();
+        }
+        SEEN_TEXT.put(n.getKey(), tSig);
+        SEEN_WHEN.put(n.getKey(), x.when);
+        boolean sameText = Integer.valueOf(tSig).equals(prevText);
+        boolean sameWhen = prevWhen != null && prevWhen == x.when;
+        if (had && sameText && ((x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 || sameWhen)) return;
         android.graphics.drawable.Drawable icon = null;
         try {
             icon = getPackageManager().getApplicationIcon(n.getPackageName());
@@ -144,7 +173,8 @@ public final class Dots extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification n) {
         ALL.remove(n.getKey());
-        SEEN.remove(n.getKey());
+        SEEN_TEXT.remove(n.getKey());
+        SEEN_WHEN.remove(n.getKey());
         tell();
     }
 

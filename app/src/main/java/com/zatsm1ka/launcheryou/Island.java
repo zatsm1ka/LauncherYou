@@ -163,7 +163,7 @@ final class Island extends View {
 
     private float most() {
         int sw = screenW > 0 ? screenW : getResources().getDisplayMetrics().widthPixels;
-        return Math.min(sw - 20 * dp, 372 * dp);
+        return Math.min(sw - (style == PENINSULA ? 36 : 20) * dp, 372 * dp);
     }
 
     private float width(int m) {
@@ -211,11 +211,11 @@ final class Island extends View {
             return;
         }
         starting = go;
-        postDelayed(() -> start(go), 200);
+        postDelayed(() -> start(go), 110);
     }
 
     private void settled() {
-        if (!wide.running() && !high.running()) room(width(mode), height(mode));
+        if (starting == null && !wide.running() && !high.running()) room(width(mode), height(mode));
     }
 
     private Runnable starting;

@@ -187,7 +187,7 @@ if [ "$FIXES" = "true" ]; then
     if [ "$F" != "$P/.HomeActivity" ]; then echo "::error::late home $D opened $F"; FAIL=1; fi
     $A shell input keyevent 3; sleep 1.5
   done
-  for D in 0.18 0.34; do
+  for D in 0.05 0.14 0.34; do
     $A shell "input tap $LOW; sleep $D; input keyevent 4"; sleep 1.6
     F=$(front); echo "late back $D -> $F"
     if [ "$F" != "$P/.HomeActivity" ]; then echo "::error::late back $D opened $F"; FAIL=1; fi
@@ -218,7 +218,7 @@ if [ "$FIXES" = "true" ]; then
     done
     $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames|50th|90th|95th" | head -6
     $A shell input tap $LOW; sleep 3; film gClose "$UPS"
-    $A shell "$UPS"; sleep 0.2; film gOpen "input tap $SEC"
+    $A shell "$UPS"; sleep 0.2; film gFilmOpen "input tap $SEC"
     $A logcat -d | grep -i "gesture" | grep LauncherYou | cut -c1-200 | tail -8
     $A shell cmd overlay disable com.android.internal.systemui.navbar.gestural; sleep 6
   fi
@@ -244,11 +244,16 @@ if [ "$FIXES" = "true" ]; then
   $A shell settings put system accelerometer_rotation 0; $A shell settings put system user_rotation 0; sleep 4
   $A shell input keyevent 3; sleep 4; shot tabPHome
   $A shell input swipe 800 1800 800 500 250; sleep 3; shot tabPDrawer; $A shell input keyevent 3; sleep 2
-  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Grid"; sleep 3; shot tabPGrid; $A shell input keyevent 3; sleep 3
+  set_; press "Grid"; sleep 3; shot tabPGrid; $A shell input keyevent 3; sleep 3
   $A shell "cmd notification post -t Tablet tagTabP 'Portrait peninsula'; sleep 1.5; screencap -p /sdcard/tp.png"
   $A exec-out cat /sdcard/tp.png > s.png; shot2 tabPPen; sleep 5
+  $A shell settings put system accelerometer_rotation 0
+  if [ "$API" -ge 30 ]; then $A shell wm user-rotation lock 1; fi
   $A shell settings put system user_rotation 1; sleep 5; $A shell input keyevent 3; sleep 4; shot tabLHome
-  $A shell input swipe 1280 1200 1280 350 250; sleep 3; shot tabLDrawer; $A shell input keyevent 3; sleep 2
+  LS=$(python3 -c "from PIL import Image; w,h=Image.open('s.png').size; print(w,h)")
+  LW=${LS% *}; LH=${LS#* }; echo "tablet landscape size: ${LW}x${LH}"
+  if [ "$LW" -le "$LH" ]; then echo "::error::tablet landscape did not rotate (${LW}x${LH})"; FAIL=1; fi
+  $A shell input swipe $((LW / 2)) $((LH * 75 / 100)) $((LW / 2)) $((LH * 22 / 100)) 250; sleep 3; shot tabLDrawer; $A shell input keyevent 3; sleep 2
   $A shell "cmd notification post -t Tablet tagTabL 'Landscape peninsula'; sleep 1.5; screencap -p /sdcard/tl.png"
   $A exec-out cat /sdcard/tl.png > s.png; shot2 tabLPen; sleep 5
   $A shell dumpsys gfxinfo $P reset >/dev/null
@@ -257,11 +262,12 @@ if [ "$FIXES" = "true" ]; then
   if [ "$API" -ge 30 ]; then
     $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 8; $A shell input keyevent 3; sleep 3
     $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 2.5
-    $A shell input swipe 1280 1595 1280 900 250; sleep 2.5; shot tabLGest
+    $A shell input swipe $((LW / 2)) $((LH - 5)) $((LW / 2)) $((LH * 55 / 100)) 250; sleep 2.5; shot tabLGest
     F=$(front); echo "tablet landscape gesture -> $F"
     if [ "$F" != "$P/.HomeActivity" ]; then echo "::error::tablet landscape gesture landed on $F"; FAIL=1; fi
     $A shell cmd overlay disable com.android.internal.systemui.navbar.gestural; sleep 6
   fi
+  if [ "$API" -ge 30 ]; then $A shell wm user-rotation free; fi
   $A shell settings put system user_rotation 0; $A shell wm size reset; $A shell wm density reset; sleep 4
   if [ "$FAIL" != "0" ]; then finish 1; fi
   # служба убита: настройки это видят

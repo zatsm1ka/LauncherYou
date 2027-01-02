@@ -123,6 +123,17 @@ public class GridTest {
         double wc = 2 * Math.PI / .444;
         ok(Math.abs(Spring.at(0, 1, 0, -2.5, wc, .8) - 1) < 1e-9, "close spring starts at 1");
         ok(Math.abs(Spring.at(2.0, 1, 0, -2.5, wc, .8)) < 1e-3, "close spring settles to 0");
+        // windows.py pivot math for Launch.onDraw()
+        float screen = 1080f;
+        for (float aim : new float[]{0.06f, 0.5f, 0.94f}) {
+            float piv = (aim - 0.085f) / 0.83f * screen;
+            float wl1 = piv * (1 - 1f), wr1 = piv + (screen - piv) * 1f;
+            ok(Math.abs(wl1) < 0.01f && Math.abs(wr1 - screen) < 0.01f, "pivot sc=1 for " + aim);
+            float sc = 0.17f;
+            float wl = piv * (1 - sc), wr = piv + (screen - piv) * sc;
+            ok(Math.abs((wl + wr) / 2f - aim * screen) < 0.01f, "pivot center for " + aim);
+            ok(Math.abs((wr - wl) - sc * screen) < 0.01f, "pivot width for " + aim);
+        }
         System.out.println("grid and search: ok");
     }
 }

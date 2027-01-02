@@ -28,17 +28,25 @@ public final class IslandService extends AccessibilityService implements SharedP
     static boolean ready() { return on != null; }
 
     /** @return false when there is no island to show it */
-    static boolean charged(int level) {
+    static boolean charged(final int level) {
         IslandService s = on;
         if (s == null || s.island == null || !Cfg.load(s).islandCharge) return false;
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            s.later.post(() -> charged(level));
+            return true;
+        }
         s.island.charge(level);
         return true;
     }
 
     /** A new notification; its text is shown once and forgotten. Nothing is shown on the lock screen. */
-    static void note(String title, String words, Drawable icon, PendingIntent tap) {
+    static void note(final String title, final String words, final Drawable icon, final PendingIntent tap) {
         IslandService s = on;
         if (s == null || s.island == null || ((KeyguardManager) s.getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked()) return;
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            s.later.post(() -> note(title, words, icon, tap));
+            return;
+        }
         s.island.note(title, words, icon, tap);
     }
 
@@ -162,6 +170,7 @@ public final class IslandService extends AccessibilityService implements SharedP
             return;
         }
         place();
+        if ((c.islandNotes || c.islandMusic) && !Dots.bound) Dots.wake(this);
         if (c.islandMusic) {
             final Island mine = island;
             Music.start(this, () -> { if (island == mine) mine.music(); });
