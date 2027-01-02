@@ -216,11 +216,12 @@ final class Store {
     /** After the grid has changed. Whatever has no room stays in the file for a larger grid. */
     void reflow(Grid g) {
         if (items.isEmpty()) return;
+        String before = write(items);
         List<Item> now = g.reflow(items);
         if (now.size() < items.size()) return;
         items.clear();
         items.addAll(now);
-        save();
+        if (!write(items).equals(before)) save();
     }
 
     /** The first start: the phone's own default apps. */

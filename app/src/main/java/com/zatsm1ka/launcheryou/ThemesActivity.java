@@ -209,17 +209,18 @@ public final class ThemesActivity extends Activity {
             return;
         }
         shelf.removeAllViews();
+        int cols = Cfg.wide(this) ? 3 : 2;
         LinearLayout row = null;
         for (int i = 0; i < all.size(); i++) {
-            if (i % 2 == 0) {
+            if (i % cols == 0) {
                 shelf.addView(row = ui.row(), Ui.gap(ui.px(12)));
                 row.setGravity(Gravity.TOP);
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-            if (i % 2 == 1) lp.leftMargin = ui.px(12);
+            if (i % cols > 0) lp.leftMargin = ui.px(12);
             row.addView(card(all.get(i)), lp);
         }
-        if (all.size() % 2 == 1) {
+        for (int i = all.size(); i % cols != 0; i++) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1);
             lp.leftMargin = ui.px(12);
             row.addView(new View(this), lp);

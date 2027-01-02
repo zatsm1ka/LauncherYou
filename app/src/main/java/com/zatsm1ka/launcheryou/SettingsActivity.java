@@ -1087,7 +1087,12 @@ public final class SettingsActivity extends Activity {
         }
 
         private void phone(Canvas canvas) {
-            float h = getHeight() - ui.px(8), w = h * .52f, x0 = (getWidth() - w) / 2, y0 = ui.px(4);
+            boolean tablet = Cfg.wide(SettingsActivity.this);
+            boolean land = tablet && getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            float maxH = getHeight() - ui.px(8);
+            float w = tablet ? Math.min(getWidth() - ui.px(24), maxH * (land ? 1.38f : .66f)) : maxH * .52f;
+            float h = land ? Math.min(maxH, w / 1.38f) : maxH;
+            float x0 = (getWidth() - w) / 2, y0 = (getHeight() - h) / 2;
             RectF body = new RectF(x0, y0, x0 + w, y0 + h);
             paint.setColor(ui.p.dark ? 0xFF000000 : ui.p.text);
             canvas.drawRoundRect(body.left - ui.px(6), body.top - ui.px(4), body.right + ui.px(6), body.bottom + ui.px(4), ui.px(30), ui.px(30), paint);

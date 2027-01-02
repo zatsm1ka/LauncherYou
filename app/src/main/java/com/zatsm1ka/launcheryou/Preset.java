@@ -195,7 +195,22 @@ final class Preset {
             wear(c);
             return;
         }
-        StringBuilder all = new StringBuilder(settings).append('\n');
+        StringBuilder all = new StringBuilder();
+        if (layout == null && Cfg.wide(c)) {
+            for (String l : settings.split("\n")) {
+                int eq = l.indexOf('=');
+                if (eq > 0 && l.substring(eq + 1).trim().matches("[0-9]+")) {
+                    String k = l.substring(0, eq);
+                    int v = Integer.parseInt(l.substring(eq + 1).trim());
+                    if (k.equals("cols") || k.equals("dock") || k.equals("drawerCols")) v = Math.min(Cfg.MOST, v + 2);
+                    else if (k.equals("rows")) v = Math.min(6, v);
+                    else if (k.equals("side")) v = Math.max(24, v);
+                    all.append(k).append('=').append(v).append('\n');
+                } else if (!l.isEmpty()) all.append(l).append('\n');
+            }
+        } else {
+            all.append(settings).append('\n');
+        }
         // a ready look changes the look only: how the phone moves and reacts stays
         if (layout == null) for (String l : Cfg.write(c).split("\n")) if (l.matches("(turbo|motion|open|openPace|closePace|dockUp|spin|fastest|detail|signs|charge[A-Za-z]*|edge[A-Za-z]*|half|shade|lock|hue|saver|dots|tap2|down|iconUp|folderUp|tap2App|downApp|shelves|shelfOnly|fixed|shapes|font|textHue|quick[A-Za-z]*|island[A-Za-z]*|relay|nobar)=.*")) all.append(l).append('\n');
         Cfg.read(c, all.toString());

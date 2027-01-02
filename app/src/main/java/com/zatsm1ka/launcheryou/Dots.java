@@ -16,7 +16,10 @@ import java.util.Set;
 public final class Dots extends NotificationListenerService {
     /** Told on the main thread when the set of apps changes. */
     static Runnable changed;
+    static volatile boolean bound;
     private static final Map<String, String> ALL = new HashMap<>();
+    /** Only integer hashes of notification content are kept (never raw text). */
+    private static final Map<String, Integer> SEEN = new HashMap<>();
     private static Set<String> apps = new HashSet<>();
 
     /** @param app profile number and package, "0/com.example" */
@@ -32,16 +35,23 @@ public final class Dots extends NotificationListenerService {
 
     @Override
     public void onListenerConnected() {
+        bound = true;
         IslandService.again();
-        if (!Cfg.load(this).dots && !notes()) {
+        if (!Cfg.load(this).dots && Cfg.load(this).island == 0) {
             // switched off here: then nothing is received at all
             requestUnbind();
             return;
         }
         ALL.clear();
+        SEEN.clear();
         try {
             StatusBarNotification[] now = getActiveNotifications();
-            if (now != null) for (StatusBarNotification n : now) add(n);
+            if (now != null) for (StatusBarNotification n : now) {
+                add(n);
+                Notification x = n.getNotification();
+                String[] c = x == null ? null : content(x);
+                if (c != null) SEEN.put(n.getKey(), sig(c, x.when));
+            }
         } catch (RuntimeException e) {
             android.util.Log.i("LauncherYou", "dots", e);
         }
@@ -50,21 +60,25 @@ public final class Dots extends NotificationListenerService {
 
     @Override
     public void onListenerDisconnected() {
+        bound = false;
         ALL.clear();
+        SEEN.clear();
         tell();
     }
 
     @Override
     public void onNotificationPosted(StatusBarNotification n) {
+        if (!Cfg.load(this).dots && !notes()) return;
         // players and downloads report every second and never have a dot
         if (!n.isClearable()) {
+            SEEN.remove(n.getKey());
             if (ALL.remove(n.getKey()) != null) tell();
             return;
         }
         boolean had = ALL.containsKey(n.getKey());
         add(n);
         tell();
-        if (notes() && !had) show(n);
+        if (notes()) show(n, had);
     }
 
     private boolean notes() {
@@ -72,27 +86,65 @@ public final class Dots extends NotificationListenerService {
         return c.island > 0 && c.islandNotes;
     }
 
+    private static int sig(String[] c, long when) {
+        return (c[0] + "\0" + c[1]).hashCode() * 31 + Long.hashCode(when);
+    }
+
+    private static String clean(CharSequence s) {
+        return s == null ? "" : s.toString().replace('\n', ' ').trim();
+    }
+
+    /** Extracts title and text safely, including MessagingStyle apps (Telegram, WhatsApp, Messages). */
+    private static String[] content(Notification x) {
+        android.os.Bundle e = x.extras;
+        String title = "", words = "";
+        if (e != null) {
+            android.os.Parcelable[] msgs = e.getParcelableArray(Notification.EXTRA_MESSAGES);
+            if (msgs != null && msgs.length > 0 && msgs[msgs.length - 1] instanceof android.os.Bundle) {
+                android.os.Bundle last = (android.os.Bundle) msgs[msgs.length - 1];
+                words = clean(last.getCharSequence("text"));
+                title = clean(last.getCharSequence("sender"));
+            }
+            if (title.isEmpty()) title = clean(e.getCharSequence(Notification.EXTRA_TITLE));
+            if (title.isEmpty()) title = clean(e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
+            if (title.isEmpty()) title = clean(e.getCharSequence(Notification.EXTRA_TITLE_BIG));
+            if (words.isEmpty()) words = clean(e.getCharSequence(Notification.EXTRA_TEXT));
+            if (words.isEmpty()) words = clean(e.getCharSequence(Notification.EXTRA_BIG_TEXT));
+            if (words.isEmpty()) words = clean(e.getCharSequence(Notification.EXTRA_SUB_TEXT));
+        }
+        if (words.isEmpty()) words = clean(x.tickerText);
+        return title.isEmpty() && words.isEmpty() ? null : new String[]{title, words};
+    }
+
     /** One new notification for the island: only those the phone itself would sound for. */
-    private void show(StatusBarNotification n) {
+    private void show(StatusBarNotification n, boolean had) {
         Notification x = n.getNotification();
+        if (x == null) return;
         Ranking r = new Ranking();
         RankingMap all = getCurrentRanking();
         if ((x.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || n.getPackageName().equals(getPackageName())) return;
+        if (x.extras != null && (x.extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || x.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false))) return;
         if (all != null && all.getRanking(n.getKey(), r) && (r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT || !r.matchesInterruptionFilter())) return;
-        CharSequence title = x.extras.getCharSequence(Notification.EXTRA_TITLE), words = x.extras.getCharSequence(Notification.EXTRA_TEXT);
-        if (title == null && words == null) return;
+        String[] c = content(x);
+        if (c == null) return;
+        int nowSig = sig(c, x.when);
+        Integer prev = SEEN.get(n.getKey());
+        if (SEEN.size() > 200) SEEN.clear();
+        SEEN.put(n.getKey(), nowSig);
+        if (had && ((x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 || Integer.valueOf(nowSig).equals(prev))) return;
         android.graphics.drawable.Drawable icon = null;
         try {
             icon = getPackageManager().getApplicationIcon(n.getPackageName());
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {
             // an app of another profile
         }
-        IslandService.note(title == null ? "" : title.toString(), words == null ? "" : words.toString().replace('\n', ' '), icon, x.contentIntent);
+        IslandService.note(c[0], c[1], icon, x.contentIntent);
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification n) {
         ALL.remove(n.getKey());
+        SEEN.remove(n.getKey());
         tell();
     }
 

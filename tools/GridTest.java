@@ -100,6 +100,29 @@ public class GridTest {
         ok(!s.has("0/a/A", Groups.GAMES) && s.has("0/b/B", Groups.TALK) && s.has("0/c/C", Groups.GAMES) && s.name.equals("Mine x"), "changes by hand stay");
         Shelf own = Shelf.read(Shelf.write(java.util.Arrays.asList(new Shelf(-1, "")))).get(0);
         ok(!own.has("0/a/A", -1), "an empty folder is empty");
+        // tablet grids: reflow phone -> tablet -> compact tablet -> phone without overlaps or losses
+        int[][] grids = {{4, 6, 5}, {6, 5, 7}, {8, 6, 8}, {10, 9, 10}, {4, 6, 5}};
+        List<Item> tab = new ArrayList<>();
+        Grid base = new Grid(4, 6, 5, true);
+        for (int i = 0; i < 4; i++) {
+            Item d = Item.app("0/d/" + i, "d" + i);
+            d.at(Item.DOCK, 2 * i, 0);
+            tab.add(d);
+        }
+        base.place(tab, Item.widget("0/w/1", "w1", 10, 8, 3), 0);
+        for (int i = 0; i < 18; i++) base.place(tab, Item.app("0/t/" + i, "t" + i), 0);
+        int count = tab.size();
+        for (int[] spec : grids) {
+            Grid tg = new Grid(spec[0], spec[1], spec[2], true);
+            List<Item> moved = tg.reflow(tab);
+            ok(moved.size() == count, "tablet reflow kept all items for " + spec[0] + "x" + spec[1]);
+            clean(tg, moved, "tablet " + spec[0] + "x" + spec[1]);
+            tab = moved;
+        }
+        // spring velocity continuity and convergence for closing / gesture handoff
+        double wc = 2 * Math.PI / .444;
+        ok(Math.abs(Spring.at(0, 1, 0, -2.5, wc, .8) - 1) < 1e-9, "close spring starts at 1");
+        ok(Math.abs(Spring.at(2.0, 1, 0, -2.5, wc, .8)) < 1e-3, "close spring settles to 0");
         System.out.println("grid and search: ok");
     }
 }

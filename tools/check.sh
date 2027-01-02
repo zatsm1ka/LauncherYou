@@ -177,6 +177,93 @@ if [ "$FIXES" = "true" ]; then
   $A shell cmd overlay list | grep -i cutout | head -8
   for O in com.android.internal.display.cutout.emulation.hole com.android.internal.display.cutout.emulation.tall com.android.internal.display.cutout.emulation.waterfall; do $A shell cmd overlay enable $O 2>/dev/null || continue; sleep 9; X=${O##*.}; $A shell input keyevent 3; sleep 3; shot "i$X"; note "n$X"; $A shell cmd overlay disable $O; sleep 7; done
   set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Peninsula"; sleep 2; press "Show"; sleep 1; shot iShow; sleep 9; $A shell cmd overlay enable com.android.internal.display.cutout.emulation.hole 2>/dev/null; sleep 9; $A shell input keyevent 3; sleep 3; shot pIdle; note pNote; $A shell cmd overlay disable com.android.internal.display.cutout.emulation.hole 2>/dev/null; sleep 6
+  # масштабная проверка 1: поздние Home / Back / Swipe во время открытия приложения
+  echo "== late launch abort tests (buttons) =="
+  $A shell input keyevent 3; sleep 3
+  FAIL=0
+  for D in 0.10 0.20 0.28 0.35 0.42; do
+    $A shell "input tap $LOW; sleep $D; input keyevent 3"; sleep 1.6
+    F=$(front); echo "late home $D -> $F"
+    if [ "$F" != "$P/.HomeActivity" ]; then echo "::error::late home $D opened $F"; FAIL=1; fi
+    $A shell input keyevent 3; sleep 1.5
+  done
+  for D in 0.18 0.34; do
+    $A shell "input tap $LOW; sleep $D; input keyevent 4"; sleep 1.6
+    F=$(front); echo "late back $D -> $F"
+    if [ "$F" != "$P/.HomeActivity" ]; then echo "::error::late back $D opened $F"; FAIL=1; fi
+    $A shell input keyevent 3; sleep 1.5
+  done
+  # масштабная проверка 2: сравнение плавности кнопок и жестов
+  echo "== gfxinfo buttons =="
+  $A shell input keyevent 3; sleep 3; $A shell dumpsys gfxinfo $P reset >/dev/null
+  for n in 1 2 3 4; do $A shell input tap $LOW; sleep 2.5; $A shell input keyevent 3; sleep 2.5; done
+  $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames|50th|90th|95th" | head -6
+  if [ "$API" -ge 30 ]; then
+    $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 8; $A shell input keyevent 3; sleep 3
+    UPS="input swipe $((W / 2)) $((H - 5)) $((W / 2)) $((H * 55 / 100)) 250"
+    echo "== late launch abort tests (gestures) =="
+    for D in 0.12 0.26 0.36; do
+      $A shell "input tap $LOW; sleep $D; $UPS"; sleep 1.8
+      F=$(front); echo "late swipe $D -> $F"
+      if [ "$F" != "$P/.HomeActivity" ]; then echo "::error::late swipe $D opened $F"; FAIL=1; fi
+      $A shell input keyevent 3; sleep 1.5
+    done
+    echo "== gfxinfo gestures =="
+    $A shell dumpsys gfxinfo $P reset >/dev/null
+    for n in 1 2 3 4; do
+      $A shell input tap $LOW; sleep 2.5
+      $A shell "$UPS"; sleep 0.22
+      $A shell input tap $SEC; sleep 2.2
+      $A shell "$UPS"; sleep 2.0
+    done
+    $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames|50th|90th|95th" | head -6
+    $A shell input tap $LOW; sleep 3; film gClose "$UPS"
+    $A shell "$UPS"; sleep 0.2; film gOpen "input tap $SEC"
+    $A logcat -d | grep -i "gesture" | grep LauncherYou | cut -c1-200 | tail -8
+    $A shell cmd overlay disable com.android.internal.systemui.navbar.gestural; sleep 6
+  fi
+  # масштабная проверка 3: полуостров (повторные сообщения с тем же tag, холодный старт из GONE)
+  echo "== peninsula reliability =="
+  set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; find "Always there.*"; press "Always there.*"; sleep 1
+  $A shell input keyevent 3; sleep 3
+  $A shell "cmd notification post -t Chat tagSame 'First message'; sleep 1.5; screencap -p /sdcard/pm1.png"
+  $A exec-out cat /sdcard/pm1.png > s.png; shot2 pMsg1
+  $A shell "cmd notification post -t Chat tagSame 'Second message'; sleep 1.5; screencap -p /sdcard/pm2.png"
+  $A exec-out cat /sdcard/pm2.png > s.png; shot2 pMsg2
+  sleep 6
+  $A shell dumpsys battery unplug; sleep 2
+  $A shell "dumpsys battery set level 77; dumpsys battery set ac 1; sleep 1.4; screencap -p /sdcard/pc.png"
+  $A exec-out cat /sdcard/pc.png > s.png; shot2 pColdCharge
+  $A shell dumpsys battery reset; sleep 5
+  $A shell "cmd notification post -t Chat tagCold 'After sleep'; sleep 1.5; screencap -p /sdcard/pm3.png"
+  $A exec-out cat /sdcard/pm3.png > s.png; shot2 pColdNote2
+  $A shell input tap $((W / 2)) $((H * 3 / 100)); sleep 1; $A shell input swipe $((W / 2)) $((H * 7 / 100)) $((W / 2)) $((H * 1 / 100)) 180; sleep 2
+  # масштабная проверка 4: планшет (портрет и альбом, кнопки и жесты)
+  echo "== tablet audit =="
+  $A shell wm size 1600x2560; $A shell wm density 320; sleep 5
+  $A shell settings put system accelerometer_rotation 0; $A shell settings put system user_rotation 0; sleep 4
+  $A shell input keyevent 3; sleep 4; shot tabPHome
+  $A shell input swipe 800 1800 800 500 250; sleep 3; shot tabPDrawer; $A shell input keyevent 3; sleep 2
+  $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; press "Grid"; sleep 3; shot tabPGrid; $A shell input keyevent 3; sleep 3
+  $A shell "cmd notification post -t Tablet tagTabP 'Portrait peninsula'; sleep 1.5; screencap -p /sdcard/tp.png"
+  $A exec-out cat /sdcard/tp.png > s.png; shot2 tabPPen; sleep 5
+  $A shell settings put system user_rotation 1; sleep 5; $A shell input keyevent 3; sleep 4; shot tabLHome
+  $A shell input swipe 1280 1200 1280 350 250; sleep 3; shot tabLDrawer; $A shell input keyevent 3; sleep 2
+  $A shell "cmd notification post -t Tablet tagTabL 'Landscape peninsula'; sleep 1.5; screencap -p /sdcard/tl.png"
+  $A exec-out cat /sdcard/tl.png > s.png; shot2 tabLPen; sleep 5
+  $A shell dumpsys gfxinfo $P reset >/dev/null
+  $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 2; $A shell input keyevent 3; sleep 3
+  $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames|50th|90th|95th" | head -6
+  if [ "$API" -ge 30 ]; then
+    $A shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 8; $A shell input keyevent 3; sleep 3
+    $A shell am start -W com.android.settings/.Settings >/dev/null; sleep 2.5
+    $A shell input swipe 1280 1595 1280 900 250; sleep 2.5; shot tabLGest
+    F=$(front); echo "tablet landscape gesture -> $F"
+    if [ "$F" != "$P/.HomeActivity" ]; then echo "::error::tablet landscape gesture landed on $F"; FAIL=1; fi
+    $A shell cmd overlay disable com.android.internal.systemui.navbar.gestural; sleep 6
+  fi
+  $A shell settings put system user_rotation 0; $A shell wm size reset; $A shell wm density reset; sleep 4
+  if [ "$FAIL" != "0" ]; then finish 1; fi
   # служба убита: настройки это видят
   set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Off"; sleep 1; $A shell settings put secure enabled_accessibility_services "''"; $A shell input keyevent 3; sleep 3
   fi

@@ -31,6 +31,7 @@ final class DrawerView extends FrameLayout {
     private final Ui ui;
     private final Cfg cfg;
     private final GridView grid;
+    private final LinearLayout bar;
     private final EditText search;
     private final TextView empty;
     private final LinearLayout column;
@@ -46,7 +47,7 @@ final class DrawerView extends FrameLayout {
     private final Ghost ghost;
     private final Letters letters;
     private List<App> shown = Collections.emptyList();
-    private int bottom;
+    private int left, right, bottom, cols;
     private final int shade;
     /** 0 closed, 1 open. */
     float open;
@@ -64,7 +65,7 @@ final class DrawerView extends FrameLayout {
         column = ui.column();
         addView(column, new LayoutParams(-1, -1));
 
-        LinearLayout bar = ui.row();
+        bar = ui.row();
         bar.setBackground(ui.shape(ui.p.card, 28));
         bar.setPadding(ui.px(18), 0, ui.px(8), 0);
         bar.addView(new Ui.IconView(a, Art.SEARCH, ui.p.primary), new LinearLayout.LayoutParams(ui.px(24), ui.px(24)));
@@ -117,8 +118,9 @@ final class DrawerView extends FrameLayout {
         stack.addView(ghost, new LayoutParams(-1, -1));
         column.addView(stack, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        cols = cfg.drawerCols;
         grid = new GridView(a);
-        grid.setNumColumns(cfg.drawerCols);
+        grid.setNumColumns(cols);
         grid.setSelector(new ColorDrawable(0));
         grid.setVerticalScrollBarEnabled(false);
         grid.setOverScrollMode(OVER_SCROLL_NEVER);
@@ -161,10 +163,34 @@ final class DrawerView extends FrameLayout {
         });
     }
 
-    void insets(int top, int bottom) {
+    void insets(int left, int top, int right, int bottom) {
+        this.left = left;
+        this.right = right;
         this.bottom = bottom;
-        column.setPadding(0, top, 0, 0);
-        grid.setPadding(ui.px(cfg.side), ui.px(4), ui.px(cfg.side), bottom + ui.px(16));
+        column.setPadding(left, top, right, 0);
+        int availW = Math.max(1, a.getResources().getDisplayMetrics().widthPixels - left - right);
+        int availH = Math.max(1, a.getResources().getDisplayMetrics().heightPixels);
+        int tabletMargin = Cfg.wide(a) && availW > ui.px(760) ? Math.min(ui.px(96), (availW - ui.px(720)) / 4) : 0;
+        int nextCols = Cfg.wide(a) && availW > availH
+                ? Math.min(Cfg.MOST, Math.max(cfg.drawerCols, Math.round((availW - 2 * tabletMargin) / (float) ui.px(108))))
+                : cfg.drawerCols;
+        if (nextCols != cols) {
+            cols = nextCols;
+            grid.setNumColumns(cols);
+            habits(search.length() == 0 && shelf == null);
+        }
+        int barMargin = tabletMargin > 0 ? Math.max(ui.px(16) + tabletMargin, (availW - ui.px(640)) / 2) : ui.px(16);
+        LinearLayout.LayoutParams bLp = (LinearLayout.LayoutParams) bar.getLayoutParams();
+        bLp.setMargins(barMargin, ui.px(12), barMargin, ui.px(8));
+        bar.setLayoutParams(bLp);
+        LinearLayout.LayoutParams aLp = (LinearLayout.LayoutParams) answer.getLayoutParams();
+        aLp.setMargins(barMargin, 0, barMargin, ui.px(8));
+        answer.setLayoutParams(aLp);
+        belt.setPadding(ui.px(16) + tabletMargin, 0, ui.px(10) + tabletMargin, 0);
+        LinearLayout.LayoutParams oLp = (LinearLayout.LayoutParams) often.getLayoutParams();
+        oLp.setMargins(ui.px(10) + tabletMargin, 0, ui.px(10) + tabletMargin, ui.px(6));
+        often.setLayoutParams(oLp);
+        grid.setPadding(ui.px(cfg.side) + tabletMargin, ui.px(4), ui.px(cfg.side) + tabletMargin, bottom + ui.px(16));
     }
 
     void fill() {
@@ -412,11 +438,12 @@ final class DrawerView extends FrameLayout {
 
     /** The row of apps that are opened most. */
     private void habits(boolean on) {
-        List<App> list = on && cfg.often ? Store.get(a).often(cfg.drawerCols) : Collections.<App>emptyList();
+        int nCols = cols > 0 ? cols : cfg.drawerCols;
+        List<App> list = on && cfg.often ? Store.get(a).often(nCols) : Collections.<App>emptyList();
         often.setVisibility(list.size() < 3 ? GONE : VISIBLE);
         if (list.size() < 3) return;
-        while (often.getChildCount() > cfg.drawerCols) often.removeViewAt(0);
-        for (int i = 0; i < cfg.drawerCols; i++) {
+        while (often.getChildCount() > nCols) often.removeViewAt(0);
+        for (int i = 0; i < nCols; i++) {
             Cell c = (Cell) often.getChildAt(i);
             if (c == null) {
                 c = new Cell(a, cfg, true, ui.onPage(), false, true, 0);

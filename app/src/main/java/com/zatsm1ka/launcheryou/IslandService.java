@@ -48,6 +48,7 @@ public final class IslandService extends AccessibilityService implements SharedP
         windows = (WindowManager) getSystemService(WINDOW_SERVICE);
         Cfg.prefs(this).registerOnSharedPreferenceChangeListener(this);
         build();
+        Dots.wake(this);
     }
 
     @Override
@@ -59,7 +60,7 @@ public final class IslandService extends AccessibilityService implements SharedP
     }
 
     /** Access to notifications has just been given: now the player can be seen. */
-    static void again() { if (on != null && on.island != null) on.build(); }
+    static void again() { if (on != null) on.build(); }
 
     @Override
     public void onConfigurationChanged(Configuration c) {
@@ -111,15 +112,33 @@ public final class IslandService extends AccessibilityService implements SharedP
             }
             later.postDelayed(check, 300);
         } else if (p[1] > 0) {
+            at.y = 0;
+            try {
+                windows.updateViewLayout(island, at);
+            } catch (RuntimeException e) {
+                Log.i("LauncherYou", "island", e);
+            }
             island.shifted(p[1]);
             place();
         }
     }
 
+    private int screenW() {
+        if (Build.VERSION.SDK_INT >= 30 && windows != null) return windows.getMaximumWindowMetrics().getBounds().width();
+        return getResources().getDisplayMetrics().widthPixels;
+    }
+
     private void place() {
         int[] cut = camera();
-        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-        island.camera(cut[0], cut[1], id == 0 ? 0 : getResources().getDimensionPixelSize(id));
+        int bar = 0;
+        if (Build.VERSION.SDK_INT >= 30 && windows != null) {
+            bar = windows.getMaximumWindowMetrics().getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
+        }
+        if (bar == 0) {
+            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            bar = id == 0 ? 0 : getResources().getDimensionPixelSize(id);
+        }
+        island.camera(cut[0], cut[1], bar, screenW());
     }
 
     private void build() {
@@ -187,7 +206,7 @@ public final class IslandService extends AccessibilityService implements SharedP
             later.removeCallbacks(check);
             later.postDelayed(check, 250);
         }
-        at.width = Math.max(1, Math.min(w, getResources().getDisplayMetrics().widthPixels));
+        at.width = Math.max(1, Math.min(w, screenW()));
         at.height = Math.max(1, h);
         // without a size nothing may stand in the way of a finger
         if (here) at.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;

@@ -58,7 +58,10 @@ final class FolderView extends FrameLayout {
         card.addView(title, new LinearLayout.LayoutParams(-1, ui.px(48)));
         grid = new GridLayout(a);
         List<App> apps = home.apps(item);
-        int cols = Math.min(4, Math.max(3, apps.size() > 9 ? 4 : 3)), wide = Math.min(a.getResources().getDisplayMetrics().widthPixels - ui.px(40), ui.px(380));
+        boolean tablet = Cfg.wide(a);
+        int cols = tablet ? Math.min(5, Math.max(3, apps.size() > 12 ? 5 : apps.size() > 6 ? 4 : 3)) : Math.min(4, Math.max(3, apps.size() > 9 ? 4 : 3));
+        int availW = a.getResources().getDisplayMetrics().widthPixels;
+        int wide = Math.min(availW - ui.px(40), ui.px(tablet ? 480 : 380));
         grid.setColumnCount(cols);
         for (App x : apps) {
             Cell c = new Cell(a, cfg, true, ui.p.text, false, false, 0);
@@ -69,9 +72,10 @@ final class FolderView extends FrameLayout {
             lp.height = c.need() + ui.px(20);
             grid.addView(c, lp);
         }
+        int maxH = Math.min(ui.px(tablet ? 460 : 380), Math.max(ui.px(160), a.getResources().getDisplayMetrics().heightPixels - top - bottom - ui.px(150)));
         ScrollView s = new ScrollView(a) {
             @Override
-            protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(ui.px(380), MeasureSpec.AT_MOST)); }
+            protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST)); }
         };
         s.setVerticalScrollBarEnabled(false);
         s.addView(grid);

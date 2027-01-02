@@ -35,7 +35,7 @@ final class HomeView extends FrameLayout {
     private final Over over;
     private final Stage stage;
     private final int slop, fling, name;
-    private int top, bottom;
+    private int left, top, right, bottom;
 
     /** Is this point of the window on the view? A pressed icon is drawn smaller, but its place stays the same. */
     static boolean on(View v, float x, float y) {
@@ -122,12 +122,14 @@ final class HomeView extends FrameLayout {
 
     private int dockHeight() { return new Cell(a, cfg, false, name, true, false, 0).need() + px(24); }
 
-    void insets(int top, int bottom) {
-        if (this.top == top && this.bottom == bottom && getChildCount() > 0) return;
+    void insets(int left, int top, int right, int bottom) {
+        if (this.left == left && this.top == top && this.right == right && this.bottom == bottom && getChildCount() > 0) return;
+        this.left = left;
         this.top = top;
+        this.right = right;
         this.bottom = bottom;
         whole = true;
-        drawer.insets(top, bottom);
+        drawer.insets(left, top, right, bottom);
         build();
     }
 
@@ -211,12 +213,23 @@ final class HomeView extends FrameLayout {
         }
         int h = dockHeight(), dots = px(22);
         LayoutParams lp = new LayoutParams(-1, -1);
-        lp.setMargins(0, top + px(6), 0, bottom + px(cfg.dockUp) + h + dots + (cfg.card ? px(8) : 0));
+        lp.setMargins(left, top + px(6), right, bottom + px(cfg.dockUp) + h + dots + (cfg.card ? px(8) : 0));
         pager.setLayoutParams(lp);
         if (dock != null) removeView(dock);
-        dock = new PageView(a, Item.DOCK, grid, px(cfg.card ? 22 : cfg.side), px(5));
-        if (cfg.card) dock.card(Art.fade(ui.p.card, 225), px(12), px(32));
+        int availW = Math.max(1, a.getResources().getDisplayMetrics().widthPixels - left - right);
+        int dockPad = px(cfg.card ? 22 : cfg.side);
+        int cardEdge = px(12);
+        if (Cfg.wide(a) && availW > px(720)) {
+            int maxDock = Math.min(availW - px(48), Math.max(px(560), grid.dock * (cfg.iconPx(a) + px(38)) + px(44)));
+            int extra = Math.max(0, (availW - maxDock) / 2);
+            dockPad = Math.max(dockPad, extra + px(cfg.card ? 16 : 0));
+            cardEdge = Math.max(cardEdge, extra);
+        }
+        dock = new PageView(a, Item.DOCK, grid, dockPad, px(5));
+        if (cfg.card) dock.card(Art.fade(ui.p.card, 225), cardEdge, px(32));
         LayoutParams d = new LayoutParams(-1, h, android.view.Gravity.BOTTOM);
+        d.leftMargin = left;
+        d.rightMargin = right;
         d.bottomMargin = bottom + px(cfg.dockUp) + (cfg.card ? px(8) : 0);
         addView(dock, 1, d);
         both = new View[]{pager, dock};
@@ -229,7 +242,7 @@ final class HomeView extends FrameLayout {
         for (PageView p : new PageView[]{dock, pages.get(page())}) {
             for (int i = 0; i < p.getChildCount(); i++) {
                 View v = p.getChildAt(i);
-                out.put((Item) v.getTag(), new float[]{v.getLeft() + p.getTranslationX() + v.getTranslationX(), v.getTop() + v.getTranslationY() + (p == dock ? dock.getTop() : pager.getTop())});
+                out.put((Item) v.getTag(), new float[]{v.getLeft() + p.getTranslationX() + v.getTranslationX() + (p == dock ? dock.getLeft() : pager.getLeft()), v.getTop() + v.getTranslationY() + (p == dock ? dock.getTop() : pager.getTop())});
             }
         }
         if (landed != null) out.put(landed, new float[]{landX, landY});
@@ -440,6 +453,7 @@ final class HomeView extends FrameLayout {
 
     /** The screen comes from a little further away and swings into its place. */
     private void swing() {
+        warm();
         zoom.stop();
         zoom.value = .94f;
         zoom.tune((cfg.motion == 2 ? .30f : .444f) / cfg.closePace, cfg.motion == 0 ? 1 : .74f);
@@ -642,7 +656,7 @@ final class HomeView extends FrameLayout {
         if (by != null) {
             meet(by, key, in);
             if (menu) return;
-            swing();
+            if (!light) swing();
             return;
         }
         if (key != null && taken) {
@@ -679,7 +693,10 @@ final class HomeView extends FrameLayout {
     /** The icon of this app in this view, without any movement. */
     private RectF place(Cell c, String key) {
         RectF r = new RectF(c.icon(key));
-        for (View v = c; v != this; v = (View) v.getParent()) r.offset(v.getLeft(), v.getTop());
+        for (View v = c; v != null && v != this; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
+            View p = v.getParent() instanceof View ? (View) v.getParent() : null;
+            r.offset(v.getLeft() - (p == null ? 0 : p.getScrollX()), v.getTop() - (p == null ? 0 : p.getScrollY()));
+        }
         return r;
     }
 
@@ -708,10 +725,13 @@ final class HomeView extends FrameLayout {
     // --- A window brought by a swipe
 
     private android.view.SurfaceView guest;
+    private Cell guestCell;
+    private boolean guestAnswered;
+    private Runnable guestFallback;
     /** The guest stands in the menu, or on this page. */
     private boolean guestMenu;
     private int guestPage;
-    private final Runnable leave = this::leave;
+    private final Runnable leave = () -> leave(false);
 
     /** @param in the icon in the open menu, if it goes there */
     private void meet(Gesture g, String key, Cell in) {
@@ -743,23 +763,35 @@ final class HomeView extends FrameLayout {
             hidden = to;
             to.setAlpha(0);
         }
-        g.answer(there, null, this);
         android.util.Log.i("LauncherYou", "gesture: " + g.app + " to " + Math.round(there.centerX()) + ", " + Math.round(there.centerY()) + (to == null ? ", no icon here" : in != null ? ", in the menu" : ""));
-        if (to == null) return;
+        if (to == null) {
+            g.answer(there, null, this);
+            return;
+        }
         final Bitmap icon = app == null ? aboveIcon : in != null ? app.menu : app.icon;
         final android.view.SurfaceView v = new android.view.SurfaceView(a);
         v.setZOrderOnTop(true);
         v.getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+        guest = v;
+        guestCell = to;
+        guestAnswered = false;
+        guestMenu = in != null;
+        guestPage = page();
         v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
             @Override
             public void surfaceCreated(android.view.SurfaceHolder h) {
-                Canvas c = h.lockHardwareCanvas();
+                Canvas c = h.lockCanvas();
                 if (c != null) {
                     c.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR);
                     if (icon != null) c.drawBitmap(icon, null, new RectF(0, 0, c.getWidth(), c.getHeight()), new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
                     h.unlockCanvasAndPost(c);
                 }
-                if (guest == v) g.answer(there, v.getSurfaceControl(), HomeView.this);
+                if (guestFallback != null) removeCallbacks(guestFallback);
+                guestFallback = null;
+                if (guest == v && !guestAnswered) {
+                    guestAnswered = true;
+                    g.answer(there, v.getSurfaceControl(), HomeView.this);
+                }
             }
 
             @Override
@@ -771,41 +803,57 @@ final class HomeView extends FrameLayout {
         LayoutParams lp = new LayoutParams(Math.round(r.width()), Math.round(r.height()));
         lp.leftMargin = Math.round(r.left);
         lp.topMargin = Math.round(r.top);
-        guest = v;
-        guestMenu = in != null;
-        guestPage = page();
         addView(v, lp);
+        guestFallback = () -> {
+            if (guest == v && !guestAnswered) {
+                guestAnswered = true;
+                g.answer(there, null, HomeView.this);
+            }
+        };
+        postDelayed(guestFallback, 80);
         // whatever the system does, the icon comes back
         postDelayed(leave, 900);
     }
 
     /** The system has finished. */
     void landed() {
+        Cell c = guestCell;
         a.landed();
         if (guest == null) return;
         android.util.Log.i("LauncherYou", "gesture: landed");
-        leave();
+        leave(false);
+        if (!cfg.turbo && c != null && !folder(c)) hop(c);
     }
 
     /** The guest lies over everything and does not move with the screen: it goes before the screen does. */
     private void stray() {
-        if (guest != null && (guestMenu ? drawer.open < 1 : drawer.open > 0 || Math.abs(at - guestPage) > .004f)) leave();
+        if (guest != null && (guestMenu ? drawer.open < 1 : drawer.open > 0 || Math.abs(at - guestPage) > .004f)) leave(false);
     }
 
-    private void leave() {
+    private void leave(boolean now) {
         removeCallbacks(leave);
+        if (guestFallback != null) {
+            removeCallbacks(guestFallback);
+            guestFallback = null;
+        }
         if (guest == null) return;
         final View v = guest;
         guest = null;
+        guestCell = null;
+        guestAnswered = false;
         if (hidden != null) hidden.setAlpha(1);
         hidden = null;
-        // one frame later: the icon under it is already drawn
-        postDelayed(() -> removeView(v), 34);
+        if (now) {
+            if (v.getParent() == this) removeView(v);
+        } else {
+            // one frame later: the icon under it is already drawn
+            postDelayed(() -> { if (v.getParent() == HomeView.this) removeView(v); }, 34);
+        }
     }
 
     private void endLaunch() {
         while (!flights.isEmpty()) flights.get(0).end();
-        leave();
+        leave(true);
         if (hidden != null) hidden.setAlpha(1);
         hidden = null;
         if (launch == null) return;
@@ -963,8 +1011,14 @@ final class HomeView extends FrameLayout {
             dark = .25f;
             warm();
             spring.set(1);
-            // the real window needs a moment to melt
-            back((int) Math.round(40 * Spring.pace));
+            stage.invalidate();
+            // synced to first frame, matches fly_out.xml (70ms)
+            HomeView.this.postOnAnimation(() -> {
+                if (gone || opening) return;
+                float scale = a.animScale();
+                int hold = scale <= 0 ? 0 : (int) Math.round(62 * Math.max(Spring.pace, scale));
+                back(hold);
+            });
         }
 
         void back(int wait) {
@@ -1049,7 +1103,12 @@ final class HomeView extends FrameLayout {
                 float s = cfg.iconPx(a), x = HomeView.this.getWidth() / 2f, y = HomeView.this.getHeight() - s * 1.2f;
                 from.set(x - s / 2, y - s / 2, x + s / 2, y + s / 2);
             }
-            spring.to(0, 0, HomeView.this::endLaunch);
+            final float scale = a.animScale();
+            if (scale > 0) spring.tune(.444f * (float) (Math.max(Spring.pace, scale) / Spring.pace), .80f);
+            else spring.tune(cfg.closing(), cfg.motion == 1 ? .80f : 1);
+            postOnAnimation(() -> {
+                if (launch == Launch.this) spring.to(0, 0, HomeView.this::endLaunch);
+            });
         }
 
         @Override
@@ -1057,9 +1116,14 @@ final class HomeView extends FrameLayout {
             // the icon swings together with the screen it stands on; past the end it is a little smaller for a moment
             float v = Math.max(-.12f, Math.min(1, spring.value)), w = getWidth(), h = getHeight(), z = zoom.value;
             to.set(w / 2 + (from.left - w / 2) * z, h / 2 + (from.top - h / 2) * z, w / 2 + (from.right - w / 2) * z, h / 2 + (from.bottom - h / 2) * z);
-            now.set(to.left * (1 - v), to.top * (1 - v), to.right + (w - to.right) * v, to.bottom + (h - to.bottom) * v);
+            float sv = Math.max(0, v);
+            float il = to.left * (1 - v), it = to.top * (1 - v), ir = to.right + (w - to.right) * v, ib = to.bottom + (h - to.bottom) * v;
+            float px = a.aimX * w, py = a.aimY * h, sc = .17f + .83f * sv;
+            float wl = px - px * sc, wt = py - py * sc, wr = px + (w - px) * sc, wb = py + (h - py) * sc;
+            float blend = Math.max(0, Math.min(1, (v - .12f) / .43f));
+            now.set(il + (wl - il) * blend, it + (wt - it) * blend, ir + (wr - ir) * blend, ib + (wb - ib) * blend);
             if (v > 0) {
-                float r = Math.min(now.width(), now.height()) / 2 * (1 - v) + px(30) * v;
+                float r = Math.min(now.width(), now.height()) / 2 * (1 - sv) + px(30) * sv;
                 paint.setColor(Art.fade(body, Math.round(255 * Math.min(1, v * 6))));
                 c.drawRoundRect(now, r, r, paint);
             }
@@ -1131,7 +1195,7 @@ final class HomeView extends FrameLayout {
         }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                leave();
+                leave(true);
                 if (spins && cfg.spin == 1 && drawer.open == 0) {
                     if (spinning) until = android.os.SystemClock.uptimeMillis() + 8000;
                     else spin(true);
@@ -1139,7 +1203,8 @@ final class HomeView extends FrameLayout {
                 downX = e.getX();
                 downY = e.getY();
                 // from the very bottom it is the way home: the picture turns around and goes into its icon by itself
-                swept = downY > getHeight() - Math.max(bottom, px(36));
+                fromBottom = downY > getHeight() - Math.max(bottom, px(36));
+                swept = fromBottom;
                 if (menu() == null && resize == null && (drawer.open == 0 || drawer.open == 1)) {
                     longWaits = true;
                     postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
@@ -1159,7 +1224,7 @@ final class HomeView extends FrameLayout {
     }
 
     /** This finger has already moved. */
-    private boolean swept;
+    private boolean swept, fromBottom;
 
     /** The finger moves the screen while an app is on its way: a start that has not begun is called off, the pictures melt instead of hanging over the menu. */
     private void sweep() {
@@ -1272,6 +1337,10 @@ final class HomeView extends FrameLayout {
         if (drawer.open > 0) return dy > Math.abs(dx) && drawer.atTop() ? DRAWER : CHILD;
         if (Math.abs(dx) > Math.abs(dy)) return PAGES;
         if (scrolls(this, dy < 0 ? 1 : -1, downX, downY)) return CHILD;
+        if (fromBottom && dy < 0 && above != null && drawer.open == 0) {
+            a.abortLaunch();
+            return DONE;
+        }
         if (dy < 0) return up() ? DONE : DRAWER;
         if (cfg.down == 0) return CHILD;
         a.act(cfg.down, "downApp");
@@ -1282,7 +1351,7 @@ final class HomeView extends FrameLayout {
     private boolean up() {
         if (!cfg.folderUp && cfg.iconUp == 0) return false;
         PageView p = downY >= dock.getTop() ? dock : pages.get(page());
-        View v = p.under(downX, downY - (p == dock ? dock.getTop() : pager.getTop()));
+        View v = p.under(downX - (p == dock ? dock.getLeft() : pager.getLeft()), downY - (p == dock ? dock.getTop() : pager.getTop()));
         Item it = v == null ? null : (Item) v.getTag();
         if (it == null || it.widget) return false;
         if (it.folder) {
@@ -1410,7 +1479,7 @@ final class HomeView extends FrameLayout {
             isNew = true;
         } else if (drawer.open == 0 && mode == NONE) {
             PageView p = downY >= dock.getTop() ? dock : pages.get(page());
-            found = p.under(downX, downY - (p == dock ? dock.getTop() : pager.getTop()));
+            found = p.under(downX - (p == dock ? dock.getLeft() : pager.getLeft()), downY - (p == dock ? dock.getTop() : pager.getTop()));
             if (found != null) {
                 it = (Item) found.getTag();
                 one = store.byKey.get(it.key);
@@ -1594,7 +1663,7 @@ final class HomeView extends FrameLayout {
             for (int i = 0; i < p.getChildCount(); i++) {
                 View v = p.getChildAt(i);
                 c.save();
-                c.translate(v.getLeft(), v.getTop() + (p == dock ? dock.getTop() : pager.getTop()));
+                c.translate(v.getLeft() + (p == dock ? dock.getLeft() : pager.getLeft()), v.getTop() + (p == dock ? dock.getTop() : pager.getTop()));
                 try {
                     v.draw(c);
                 } catch (RuntimeException e) {
@@ -1678,9 +1747,10 @@ final class HomeView extends FrameLayout {
             boolean low = dragY >= dock.getTop() && !item.widget && item.w == 2;
             PageView p = low ? dock : pages.get(page());
             int y0 = low ? dock.getTop() : pager.getTop();
+            int x0 = low ? dock.getLeft() : pager.getLeft();
             float ux = p.unitX(), uy = p.unitY();
             // the middle of the picture decides
-            float x = (dragX - grabX + picture.getWidth() / 2f - p.side() - p.shift()) / ux - item.w / 2f;
+            float x = (dragX - grabX + picture.getWidth() / 2f - x0 - p.side() - p.shift()) / ux - item.w / 2f;
             float y = (dragY - grabY + picture.getHeight() / 2f - y0) / uy - item.h / 2f;
             Item under = item.widget || item.w > 2 ? null : Grid.at(store.items, item, p.page, Math.round(x + 1), Math.round(y + 1), 1, 1);
             if (under != null && under.big() > 0) {
@@ -1857,7 +1927,7 @@ final class HomeView extends FrameLayout {
 
         private RectF cells(int x, int y, int w, int h) {
             RectF r = new RectF(pages.get(it.page).place(x, y, w, h, true));
-            r.offset(0, pager.getTop());
+            r.offset(pager.getLeft(), pager.getTop());
             return r;
         }
 
@@ -1958,12 +2028,12 @@ final class HomeView extends FrameLayout {
                 case MotionEvent.ACTION_MOVE: {
                     if (edge == 0) break;
                     PageView p = pages.get(it.page);
-                    float ux = p.unitX(), uy = p.unitY(), left = p.side(), up = pager.getTop();
+                    float ux = p.unitX(), uy = p.unitY(), left = pager.getLeft() + p.side(), up = pager.getTop();
                     x -= grabX;
                     y -= grabY;
                     if (edge == 1) now.left = Math.max(left, Math.min(x, base.right - ux * 2 * .85f));
                     if (edge == 2) now.top = Math.max(up, Math.min(y, base.bottom - uy * 2 * .85f));
-                    if (edge == 4) now.right = Math.min(getWidth() - left, Math.max(x, base.left + ux * 2 * .85f));
+                    if (edge == 4) now.right = Math.min(pager.getRight() - p.side(), Math.max(x, base.left + ux * 2 * .85f));
                     if (edge == 8) now.bottom = Math.min(up + p.getHeight(), Math.max(y, base.top + uy * 2 * .85f));
                     int s = grid.step(it), nx = it.x, ny = it.y, right = it.x + it.w, low = it.y + it.h;
                     if (edge == 1) nx = Math.min(Math.round((x - left) / ux / s) * s, right - 2);
@@ -2038,7 +2108,7 @@ final class HomeView extends FrameLayout {
                 PageView p = pageView(goalPage);
                 boolean wide = join && swap != null && swap.big() > 0;
                 Rect r = p.place(goalX, goalY, wide ? swap.w : item.w, wide ? swap.h : item.h, true);
-                r.offset(0, goalPage == Item.DOCK ? dock.getTop() : pager.getTop());
+                r.offset(goalPage == Item.DOCK ? dock.getLeft() : pager.getLeft(), goalPage == Item.DOCK ? dock.getTop() : pager.getTop());
                 paint.setColor(Art.fade(ui.p.primary, swap == null ? 90 : 150));
                 if (join && !wide) c.drawCircle(r.centerX(), goalPage == Item.DOCK ? r.centerY() : r.top + cfg.iconPx(a) / 2f + px(4), cfg.iconPx(a) * .68f, paint);
                 else c.drawRoundRect(r.left, r.top, r.right, r.bottom, px(22), px(22), paint);

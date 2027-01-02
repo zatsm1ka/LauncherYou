@@ -112,7 +112,9 @@ final class Cell extends View {
             y += (h - w * most) / 2;
             h = w * most;
         }
-        w = Math.min(w, h * most);
+        float maxH = Math.max(1, getHeight() - line - y);
+        if (h > maxH) h = maxH;
+        w = Math.min(w, Math.min(getWidth() * .96f, h * most));
         rect.set(hw - w / 2, y, hw + w / 2, y + h);
         return rect;
     }

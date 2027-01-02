@@ -259,7 +259,8 @@ public final class SwipeService extends AccessibilityService implements SharedPr
         laid = bar();
         Cfg c = Cfg.load(this);
         float dp = getResources().getDisplayMetrics().density;
-        int wide = Math.round(c.edgeSize * dp), tall = getResources().getDisplayMetrics().heightPixels;
+        int wide = Math.round(c.edgeSize * dp);
+        int tall = Build.VERSION.SDK_INT >= 30 ? windows.getMaximumWindowMetrics().getBounds().height() : getResources().getDisplayMetrics().heightPixels;
         for (int i = 0; i < 3; i++) {
             drop(strips[i]);
             strips[i] = null;
@@ -423,7 +424,8 @@ public final class SwipeService extends AccessibilityService implements SharedPr
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Art.fade(on ? p.primary : p.card, Math.round(245 * Math.min(1, k * 1.6f))));
             if (side == LOW) {
-                float wide = (70 + 46 * k) * dp, high = (6 + 6 * k) * dp, up = h - 16 * dp - 54 * dp * pull;
+                int lowBar = laid != null ? laid[LOW] : 0;
+                float wide = (70 + 46 * k) * dp, high = (6 + 6 * k) * dp, up = h - lowBar - 16 * dp - 54 * dp * pull;
                 c.drawRoundRect(w / 2 - wide / 2, up - high / 2, w / 2 + wide / 2, up + high / 2, high, high, paint);
                 return;
             }
