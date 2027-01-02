@@ -150,6 +150,7 @@ if [ "$FIXES" = "true" ]; then
   front() { $A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity' | grep -oE '[a-z0-9.]+/[A-Za-z0-9._]+'; }
   set_() { $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; for n in 1 2 3 4; do [ -n "$(where "Presets")" ] && break; $A shell input keyevent 4; sleep 2; top; done; }
   API=$($A shell getprop ro.build.version.sdk | tr -d '\r'); SV="$P/$P"; echo "версия $API, память: $($A shell cat /proc/meminfo | head -1)"
+  if [ "$MOVES" != "true" ]; then
   LOW=$(where "Phone"); SEC=$(where "Messages|Messaging|Chrome|Camera"); echo "первая $LOW, вторая $SEC"
   for K in "Everything" "Light"; do set_; find "$K"; press "$K"; sleep 1; shot "ease$K"; $A shell input keyevent 3; sleep 4
     # прогреть приложения, потом в 8 раз медленнее: открыть одно и сразу другое
@@ -178,8 +179,9 @@ if [ "$FIXES" = "true" ]; then
   set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Peninsula"; sleep 2; press "Show"; sleep 1; shot iShow; sleep 9; $A shell cmd overlay enable com.android.internal.display.cutout.emulation.hole 2>/dev/null; sleep 9; $A shell input keyevent 3; sleep 3; shot pIdle; note pNote; $A shell cmd overlay disable com.android.internal.display.cutout.emulation.hole 2>/dev/null; sleep 6
   # служба убита: настройки это видят
   set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Off"; sleep 1; $A shell settings put secure enabled_accessibility_services "''"; $A shell input keyevent 3; sleep 3
-  # виджет, который не рисуется
-  $A shell setprop log.tag.LauncherBadWidget VERBOSE; hold 50 45; press "Widgets"; sleep 4; shot wList; find "Analog clock|Month"; press "Analog clock|Month"; sleep 4; press "Create"; sleep 6; shot wBad; $A shell setprop log.tag.LauncherBadWidget INFO; press "(?s)The widget did not load.*"; sleep 5; shot wGood
+  fi
+  # виджет, который не рисуется; вместе с moves проверяется только он
+  $A shell setprop log.tag.LauncherBadWidget VERBOSE; hold 50 45; press "Widgets"; sleep 4; shot wList; find "Analog clock|Month"; press "Analog clock|Month"; sleep 4; press "Create"; sleep 6; shot wBad; $A shell input keyevent 4; sleep 2; press "(?s)The widget did not load.*"; sleep 4; shot wStill; $A shell setprop log.tag.LauncherBadWidget INFO; press "(?s)The widget did not load.*"; sleep 5; shot wGood
   finish 0
 fi
 if [ "$RELAY" = "true" ]; then
