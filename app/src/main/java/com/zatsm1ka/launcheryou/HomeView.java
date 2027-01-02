@@ -105,8 +105,9 @@ final class HomeView extends FrameLayout {
         shuffle = cfg.spring(0, this::shuffled);
         zoom = new Spring(.46f, .62f, 1, k -> depth());
         lift = new Spring(.3f, .6f, 1, k -> over.invalidate());
-        slow = Cfg.state(a).getInt("slow", 0);
+        slow = Cfg.slow(a);
         weak = Cfg.weak(a);
+        light = Cfg.light(a, cfg);
     }
 
     /** Fades without an extra picture in memory: nothing overlaps inside. */
@@ -394,7 +395,7 @@ final class HomeView extends FrameLayout {
         for (int i = 0; i < flights.size(); i++) {
             Flight f = flights.get(i);
             far = Math.max(far, f.spring.value);
-            dark = Math.max(dark, f.dark * Math.min(1, f.spring.value));
+            if (!light) dark = Math.max(dark, f.dark * Math.min(1, f.spring.value));
         }
         float k = cfg.turbo ? 1 : (1 - .03f * Math.min(1, drawer.open / .4f) - .04f * in) * zoom.value * away(far);
         float alpha = drawer.open >= .4f ? 0 : cfg.turbo ? 1 : (1 - .85f * in) * (1 - dark);
@@ -420,15 +421,15 @@ final class HomeView extends FrameLayout {
         }
     }
 
-    /** The size of the screen behind an app that is on its way, 0 closed and 1 open. */
-    private static float away(float v) { return 1 - .07f * v; }
+    /** The size of the screen behind an app that is on its way, 0 closed and 1 open. A phone that is at its limit leaves the screen as it is. */
+    private float away(float v) { return light ? 1 : 1 - .07f * v; }
 
     private int soft;
 
     /** The screen gets out of focus behind the app. Only where the phone itself can afford blur. */
     private void soften(float v) {
         int step = Math.round(Math.max(0, Math.min(1, v)) * 10);
-        if (step == soft || step > 0 && (weak || slow > 2 || !a.blurs())) return;
+        if (step == soft || step > 0 && (weak || light || slow > 2 || !a.blurs())) return;
         soft = step;
         if (android.os.Build.VERSION.SDK_INT >= 31 && dock != null) {
             float r = step * 1.2f * ui.dp;
@@ -500,8 +501,10 @@ final class HomeView extends FrameLayout {
         }
         late = null;
         // the app has come before the picture was ready: it stays and covers the screen until the way back
-        if (flight != null && flight.opening) flight.cover();
-        else endLaunch();
+        if (flight != null && flight.opening) {
+            for (Flight f : new ArrayList<>(flights)) if (f != flight) f.end();
+            flight.cover();
+        } else endLaunch();
         if (folder != null) folder.gone();
         sheet.stop();
         if (shuffle.running()) shuffle.set(0);
@@ -536,7 +539,11 @@ final class HomeView extends FrameLayout {
         above = app.key;
         aboveIcon = menu ? app.menu : app.icon;
         late = null;
-        if (own && from != null) fly(app, menu, from);
+        if (own && from != null) {
+            fly(app, menu, from);
+            // the one before it gives way: it goes back into its own icon while this one opens
+            for (Flight f : new ArrayList<>(flights)) if (f != flight) f.yield();
+        }
         // under the open menu nobody sees it
         else if (drawer.open < 1) {
             zoom.tune(.35f, 1);
@@ -616,6 +623,7 @@ final class HomeView extends FrameLayout {
                 open(1);
             }
             flight.back(0);
+            for (Flight f : new ArrayList<>(flights)) if (f != flight) f.yield();
             return;
         }
         endLaunch();
@@ -640,7 +648,7 @@ final class HomeView extends FrameLayout {
         if (key != null && taken) {
             // a card that shrinks from the whole screen would come after a window that is already gone
             hop(in != null ? in : home(key));
-            if (!menu) swing();
+            if (!menu && !light) swing();
             return;
         }
         if (key != null && cfg.open != Fly.WINDOW) {
@@ -837,6 +845,8 @@ final class HomeView extends FrameLayout {
     private int slow;
     /** Little memory: no blur behind a movement at all. */
     private final boolean weak;
+    /** Only what is needed to see the movement, see Cfg.light. */
+    private boolean light;
     /** Everything that steps back behind an app. */
     private View[] both = new View[0];
 
@@ -847,8 +857,10 @@ final class HomeView extends FrameLayout {
         private final RectF to = new RectF(), now = new RectF();
         private Cell cell;
         private boolean lost, gone;
-        private final boolean soften = !weak && slow < 3 && a.blurs();
         boolean opening, covered;
+        /** Another app is already opening: this one hurries home. And where the way back began. */
+        private boolean hurry;
+        private float turned = 1;
         /** How much the screen behind it darkens: less when the app goes away, the screen is wanted then. */
         private float dark = .55f;
         private long first, last;
@@ -856,9 +868,27 @@ final class HomeView extends FrameLayout {
         final Spring spring = new Spring(.46f, 1, 0, v -> {
             last = System.nanoTime();
             if (frames++ == 0) first = last;
+            if (!opening && frames > 2 && cfg.motion != 1 && shown() <= 0) {
+                // the last hundredths of a spring take long and nobody sees them, but the icon would stand beside its place
+                end();
+                return;
+            }
             depth();
             stage.invalidate();
         });
+
+        /** Where it is now. A way back without a bounce arrives a little earlier than its spring. */
+        private float shown() {
+            float v = Math.max(-.14f, Math.min(1, spring.value));
+            return opening || cfg.motion == 1 ? v : Math.max(0, v - .03f * (1 - v) * Math.max(0, Math.min(1, (turned - v) / .2f)));
+        }
+
+        void yield() {
+            if (gone) return;
+            hurry = true;
+            covered = false;
+            if (opening) back(0);
+        }
 
         /** @param menu the icon stands in the menu: it does not step back with the screen */
         Flight(String key, Bitmap icon, App app, boolean menu) {
@@ -904,6 +934,7 @@ final class HomeView extends FrameLayout {
 
         void open() {
             opening = true;
+            hurry = false;
             there.set(1);
             if (cell != null && !lost) cell.setAlpha(0);
             warm();
@@ -944,7 +975,8 @@ final class HomeView extends FrameLayout {
             }
             float speed = spring.speed();
             frames = 0;
-            spring.tune(cfg.closing(), cfg.motion == 1 ? .80f : 1);
+            turned = spring.value;
+            spring.tune(cfg.closing() * (hurry ? .8f : 1), cfg.motion == 1 ? .80f : 1);
             spring.to(0, speed, this::end);
         }
 
@@ -956,24 +988,30 @@ final class HomeView extends FrameLayout {
             if (cell != null) cell.setAlpha(1);
             flights.remove(this);
             if (flight == this) flight = null;
-            // nothing else runs on the way back: if even that is not smooth, the blur is given up
-            if (!opening && frames > 4 && soften && Spring.pace == 1) {
+            // nothing else runs on the way back: if even that is not smooth, first the blur is given up, then all that moves behind the card
+            if (!opening && !hurry && frames > 6 && Spring.pace == 1 && flights.isEmpty()) {
                 double each = (last - first) / 1e6 / (frames - 1);
-                slow = each > 25 ? slow + 1 : Math.max(0, slow - 1);
-                if (slow > 2) Cfg.state(a).edit().putInt("slow", slow).apply();
+                int was = slow;
+                if (each > 24) slow = Math.min(6, slow + 1);
+                else if (slow < 6) slow = Math.max(slow < 3 ? 0 : 3, slow - 1);
+                if (slow != was && Math.max(slow, was) > 2) Cfg.slow(a, slow);
+                light = Cfg.light(a, cfg);
             }
             stage.invalidate();
             depth();
         }
 
         void draw(Canvas c) {
-            float v = Math.max(-.14f, Math.min(1, spring.value)), w = getWidth(), h = getHeight(), z = menu ? 1 : away(v);
+            float v = shown(), w = getWidth(), h = getHeight(), z = menu ? 1 : away(Math.max(0, Math.min(1, spring.value)));
             // it belongs to the page or to the menu and is seen only as long as they are
             float seen = Math.max(0, Math.min(1, there.value)) * Math.max(0, Math.min(1, menu ? drawer.open * 2 - 1 : 1 - drawer.open / .4f));
             if (seen <= 0) return;
             int all = seen < 1 ? c.saveLayerAlpha(0, 0, w, h, Math.round(255 * seen)) : 0;
             if (menu && v > 0) c.drawColor(Art.fade(ui.page(), Math.round(130 * v)));
             now.set(w / 2 + (to.left - w / 2) * z, h / 2 + (to.top - h / 2) * z, w / 2 + (to.right - w / 2) * z, h / 2 + (to.bottom - h / 2) * z);
+            // two cards of one color must not melt into one
+            Flight top = flights.get(flights.size() - 1);
+            fly.dim = top == this ? 0 : .4f * Math.max(0, Math.min(1, top.spring.value * 3));
             fly.draw(c, now, w, h, v, lost);
             if (seen < 1) c.restoreToCount(all);
         }

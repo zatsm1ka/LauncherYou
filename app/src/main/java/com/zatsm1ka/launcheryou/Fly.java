@@ -32,6 +32,8 @@ final class Fly {
     /** The plate of the icon and the background of the app: one turns into the other on the way. 0 while it is not known. */
     private final int body;
     volatile int paper;
+    /** Darker while a newer card lies above it. */
+    float dim;
     /** One dp of the screen that is drawn. */
     private final float dp;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -60,7 +62,8 @@ final class Fly {
         float e = soft(clip(v * 1.06f)), cx = to.centerX(), cy = to.centerY(), size = to.width() * (1 + .18f * e), seen = 1 - clip((e - .72f) / .22f);
         if (v > 0) {
             float k = clip((e - .28f) / .5f);
-            paint.setColor(Art.fade(paper == 0 ? body : Ui.blend(body, paper, k * k * (3 - 2 * k)), Math.round(255 * clip(v * 7))));
+            int color = paper == 0 ? body : Ui.blend(body, paper, k * k * (3 - 2 * k));
+            paint.setColor(Art.fade(dim > 0 ? Ui.blend(color, 0xFF000000, dim) : color, Math.round(255 * clip(v * 7))));
             switch (style) {
                 case MIST: {
                     float s = .82f + .18f * e, r = 40 * dp * (1 - e);
@@ -92,8 +95,16 @@ final class Fly {
                     break;
                 }
                 default: {
+                    // a path with hollows is painted by the processor, pixel by pixel, in every frame. Triangles go straight to the graphics chip
+                    mesh = Build.VERSION.SDK_INT >= 29 && c.isHardwareAccelerated();
                     body(to, w, h, e, style == CARD ? 0 : 1);
-                    c.drawPath(path, paint);
+                    if (e > .999f) c.drawRect(0, 0, w, h, paint);
+                    else if (mesh) {
+                        int color2 = paint.getColor();
+                        for (int i = 0; i < ROWS * 4; i++) shades[i] = i >= 4 && i < ROWS * 4 - 4 && (i % 4 == 1 || i % 4 == 2) ? color2 : color2 & 0xFFFFFF;
+                        paint.setColor(0xFFFFFFFF);
+                        c.drawVertices(Canvas.VertexMode.TRIANGLES, ROWS * 8, points, 0, null, 0, shades, 0, LACES, 0, LACES.length, paint);
+                    } else c.drawPath(path, paint);
                     cx = mx;
                     cy = my;
                 }
@@ -134,6 +145,23 @@ final class Fly {
         a *= Math.min(flat, fit);
         c *= Math.min(flat, fit);
         float q = .4477f, mid = (t + a + b - c) / 2;
+        mx = (tl + tr + bl + br) / 4;
+        my = (t + b) / 2;
+        if (mesh) {
+            int n = 0;
+            for (int i = 0; i <= ROUND; i++) lace(n++, tl + a, tl + a * q, tl, tl, tr - a, tr - a * q, tr, tr, t, t, t + a * q, t + a, i / (float) ROUND);
+            for (int i = 1; i < SIDE; i++) lace(n++, tl, tl, bl, bl, tr, tr, br, br, t + a, mid, mid, b - c, i / (float) SIDE);
+            for (int i = 0; i <= ROUND; i++) lace(n++, bl, bl, bl + c * q, bl + c, br, br, br - c * q, br - c, b - c, b - c * q, b, b, i / (float) ROUND);
+            // the flat ends are soft too
+            for (int i = 0; i < 4; i++) {
+                int x = i < 2 ? 1 : 2, last = (ROWS - 1) * 8;
+                points[i * 2] = points[8 + x * 2];
+                points[i * 2 + 1] = t - .6f;
+                points[last + i * 2] = points[last - 8 + x * 2];
+                points[last + i * 2 + 1] = b + .6f;
+            }
+            return;
+        }
         path.rewind();
         path.moveTo(tl + a, t);
         path.lineTo(tr - a, t);
@@ -145,8 +173,49 @@ final class Fly {
         path.cubicTo(bl, mid, tl, mid, tl, t + a);
         path.cubicTo(tl, t + a * q, tl + a * q, t, tl + a, t);
         path.close();
-        mx = (tl + tr + bl + br) / 4;
-        my = (t + b) / 2;
+    }
+
+    /** The same outline as rows of points from the top to the bottom: outside, inside, inside, outside. The outer ones are clear, so the edge is smooth. */
+    private static final int ROUND = 9, SIDE = 14, ROWS = (ROUND + 1) * 2 + SIDE - 1 + 2;
+    private static final short[] LACES = new short[(ROWS - 1) * 18];
+    private final float[] points = new float[ROWS * 8];
+    private final int[] shades = new int[ROWS * 8];
+    private boolean mesh;
+
+    static {
+        int n = 0;
+        for (int r = 0; r < ROWS - 1; r++) for (int i = 0; i < 3; i++) {
+            int a = r * 4 + i;
+            for (int p : new int[]{a, a + 1, a + 4, a + 1, a + 5, a + 4}) LACES[n++] = (short) p;
+        }
+    }
+
+    private static float curve(float a, float b, float c, float d, float t) {
+        float s = 1 - t;
+        return s * s * s * a + 3 * s * s * t * b + 3 * s * t * t * c + t * t * t * d;
+    }
+
+    private static float slope(float a, float b, float c, float d, float t) {
+        float s = 1 - t;
+        return 3 * s * s * (b - a) + 6 * s * t * (c - b) + 3 * t * t * (d - c);
+    }
+
+    /** One row: the same moment of the left and of the right side, both have the same heights. */
+    private void lace(int row, float l0, float l1, float l2, float l3, float r0, float r1, float r2, float r3, float y0, float y1, float y2, float y3, float t) {
+        float y = curve(y0, y1, y2, y3, t), dy = slope(y0, y1, y2, y3, t);
+        int at = (row + 1) * 8;
+        for (int side = 0; side < 2; side++) {
+            float x = side == 0 ? curve(l0, l1, l2, l3, t) : curve(r0, r1, r2, r3, t), dx = side == 0 ? slope(l0, l1, l2, l3, t) : slope(r0, r1, r2, r3, t);
+            float n = (float) Math.hypot(dx, dy), ox = n < .001f ? 1 : Math.abs(dy) / n, oy = n < .001f ? 0 : Math.abs(dx) / n;
+            // outwards: to the left or to the right, and up or down with the corner it belongs to
+            if (side == 0) ox = -ox;
+            oy *= side == 0 ? (dx < 0 ? -1 : 1) : (dx > 0 ? -1 : 1);
+            int out = at + (side == 0 ? 0 : 6), in = at + (side == 0 ? 2 : 4);
+            points[out] = x + ox * .6f;
+            points[out + 1] = y + oy * .6f;
+            points[in] = x - ox * .6f;
+            points[in + 1] = y - oy * .6f;
+        }
     }
 
     private static Bitmap mask;

@@ -34,6 +34,8 @@ final class Cfg {
     final int spin;
     /** The highest frame rate of the screen. */
     final boolean fastest;
+    /** What moves behind a card: 0 as much as the phone can do, 1 everything, 2 little. */
+    final int ease;
     /** A line around the screen and a sound when the charger is put in. */
     final boolean charge, chargeSound;
     /** The line: 0 even, 1 a wave; its color: 0 of the launcher, 1 green, 2 rainbow; dp. */
@@ -81,7 +83,7 @@ final class Cfg {
         quickDesk = num(p, "quickDesk", Quick.DESK, 0, 0x3FF);
         island = num(p, "island", 0, 0, 2);
         islandWide = num(p, "islandWide", 20, 0, 100);
-        islandDown = num(p, "islandDown", 0, 0, 40);
+        islandDown = num(p, "islandDown", 0, -24, 40);
         islandIdle = yes(p, "islandIdle", false);
         islandMusic = yes(p, "islandMusic", true);
         islandNotes = yes(p, "islandNotes", false);
@@ -97,6 +99,7 @@ final class Cfg {
         dockUp = num(p, "dockUp", 0, 0, 80);
         spin = num(p, "spin", 0, 0, 2);
         fastest = yes(p, "fastest", true);
+        ease = num(p, "ease", 0, 0, 2);
         charge = yes(p, "charge", true);
         chargeSound = yes(p, "chargeSound", false);
         chargeLine = num(p, "chargeLine", 1, 0, 1);
@@ -190,12 +193,23 @@ final class Cfg {
         return made;
     }
 
-    /** Two or three gigabytes of memory: no luxury behind the movements. */
+    /** How often this phone was not smooth enough, 0 to 6. Another version is measured anew. */
+    static int slow(Context c) {
+        SharedPreferences s = state(c);
+        return s.getInt("slowOf", 0) == Start.version(c) ? s.getInt("slow", 0) : 0;
+    }
+
+    static void slow(Context c, int n) { state(c).edit().putInt("slow", n).putInt("slowOf", Start.version(c)).apply(); }
+
+    /** The phone is at its limit: behind a card nothing moves, and the app starts earlier. */
+    static boolean light(Context c, Cfg cfg) { return cfg.ease == 2 || cfg.ease == 0 && (weak(c) || slow(c) > 5); }
+
+    /** Up to four gigabytes of memory: no luxury behind the movements. */
     static boolean weak(Context c) {
         android.app.ActivityManager m = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
         android.app.ActivityManager.MemoryInfo i = new android.app.ActivityManager.MemoryInfo();
         m.getMemoryInfo(i);
-        return m.isLowRamDevice() || i.totalMem < 3500L * 1024 * 1024;
+        return m.isLowRamDevice() || i.totalMem < 4400L * 1024 * 1024;
     }
 
     static String word(SharedPreferences p, String key) {

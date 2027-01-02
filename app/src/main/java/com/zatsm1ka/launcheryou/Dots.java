@@ -28,7 +28,7 @@ public final class Dots extends NotificationListenerService {
     }
 
     /** After the switch in the settings. */
-    static void wake(Context c) { if (allowed(c)) requestRebind(new ComponentName(c, Dots.class)); }
+    static void wake(Context c) { if (allowed(c) && (Cfg.load(c).dots || Cfg.load(c).island > 0)) requestRebind(new ComponentName(c, Dots.class)); }
 
     @Override
     public void onListenerConnected() {

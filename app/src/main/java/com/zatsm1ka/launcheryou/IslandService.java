@@ -91,8 +91,41 @@ public final class IslandService extends AccessibilityService implements SharedP
         island = null;
     }
 
+    private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable check = this::check;
+    private int tries;
+
+    /** Some phones push every window under the status bar, whatever it asks for. Then it asks for a higher place, and if that does not help, the island is drawn higher inside. */
+    private void check() {
+        if (island == null || island.getVisibility() != View.VISIBLE || island.getHeight() < 2) return;
+        int[] p = new int[2];
+        island.getLocationOnScreen(p);
+        if (p[1] == 0) return;
+        Log.i("LauncherYou", "island stands at " + p[1] + ", asked for " + at.y);
+        if (tries++ < 2) {
+            at.y -= p[1];
+            try {
+                windows.updateViewLayout(island, at);
+            } catch (RuntimeException e) {
+                Log.i("LauncherYou", "island", e);
+            }
+            later.postDelayed(check, 300);
+        } else if (p[1] > 0) {
+            island.shifted(p[1]);
+            place();
+        }
+    }
+
+    private void place() {
+        int[] cut = camera();
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        island.camera(cut[0], cut[1], id == 0 ? 0 : getResources().getDimensionPixelSize(id));
+    }
+
     private void build() {
         drop();
+        later.removeCallbacks(check);
+        tries = 0;
         final Cfg c = Cfg.load(this);
         // on its side the phone shows films and games
         if (c.island == 0 || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE && !Cfg.wide(this)) return;
@@ -109,9 +142,7 @@ public final class IslandService extends AccessibilityService implements SharedP
             island = null;
             return;
         }
-        int[] cut = camera();
-        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-        island.camera(cut[0], cut[1], id == 0 ? 0 : getResources().getDimensionPixelSize(id));
+        place();
         if (c.islandMusic) {
             final Island mine = island;
             Music.start(this, () -> { if (island == mine) mine.music(); });
@@ -121,18 +152,28 @@ public final class IslandService extends AccessibilityService implements SharedP
 
     /** Upper and lower side of a camera in the middle of the upper edge; the lower side of any other one. */
     private int[] camera() {
+        if (Build.VERSION.SDK_INT < 30) return new int[]{0, 0};
+        return camera(windows.getMaximumWindowMetrics().getWindowInsets(), windows.getMaximumWindowMetrics().getBounds().width() / 2);
+    }
+
+    private static int[] camera(WindowInsets in, int mid) {
         int[] o = {0, 0};
-        if (Build.VERSION.SDK_INT < 30) return o;
-        WindowInsets in = windows.getMaximumWindowMetrics().getWindowInsets();
-        int mid = windows.getMaximumWindowMetrics().getBounds().width() / 2;
-        if (in.getDisplayCutout() == null) return o;
+        if (Build.VERSION.SDK_INT < 28 || in == null || in.getDisplayCutout() == null) return o;
+        if (Build.VERSION.SDK_INT >= 31 && in.getDisplayCutout().getCutoutPath() != null) {
+            // the exact outline of the hole: the frames around it often begin at the edge and end at the status bar
+            android.graphics.RectF r = new android.graphics.RectF();
+            in.getDisplayCutout().getCutoutPath().computeBounds(r, true);
+            if (r.left < mid && r.right > mid && r.width() < mid && r.top < mid && r.height() > 2 && r.bottom < mid) {
+                o[0] = Math.round(Math.max(0, r.top));
+                o[1] = Math.round(r.bottom);
+                return o;
+            }
+        }
         for (Rect r : in.getDisplayCutout().getBoundingRects()) if (r.left < mid && r.right > mid && r.top < mid) {
             o[0] = r.top;
             o[1] = r.bottom;
         }
-        // many phones report a hole as a strip from the very edge: its middle is the camera then
-        float dp = getResources().getDisplayMetrics().density;
-        if (o[1] > 0 && o[0] == 0) o[0] = Math.round(Math.max(3 * dp, o[1] - 30 * dp));
+        // many phones report a hole as a strip from the very edge down to the end of the status bar: the camera is in the middle of it
         return o;
     }
 
@@ -142,6 +183,10 @@ public final class IslandService extends AccessibilityService implements SharedP
         boolean here = w > 0 && h > 0;
         if (here && at.width == w && at.height == h && island.getVisibility() == View.VISIBLE) return;
         island.setVisibility(here ? View.VISIBLE : View.GONE);
+        if (here && tries < 3) {
+            later.removeCallbacks(check);
+            later.postDelayed(check, 250);
+        }
         at.width = Math.max(1, Math.min(w, getResources().getDisplayMetrics().widthPixels));
         at.height = Math.max(1, h);
         // without a size nothing may stand in the way of a finger
@@ -160,6 +205,10 @@ public final class IslandService extends AccessibilityService implements SharedP
         final Island[] v = new Island[1];
         v[0] = new Island(host.getContext(), c, style, true, (w, h) -> { if (w == 0) host.post(() -> host.removeView(v[0])); });
         host.addView(v[0], new android.widget.FrameLayout.LayoutParams(-1, -1));
+        // at the same place where the real one will be
+        int[] cut = camera(host.getRootWindowInsets(), host.getWidth() / 2);
+        int id = host.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        v[0].camera(cut[0], cut[1], id == 0 ? 0 : host.getResources().getDimensionPixelSize(id));
         v[0].play();
     }
 }

@@ -28,14 +28,17 @@ import java.util.List;
 
 /** Settings of the launcher: the main list, icons and grid with a live picture of the result. */
 public final class SettingsActivity extends Activity {
-    private static final int MAIN = 0, ICONS = 1, GRID = 2, GESTURES = 3, ABOUT = 4, SWIPES = 5, CHARGE = 6, FORM = 7, ISLE = 8, QUICK = 9, SOUND = 1;
+    private static final int MAIN = 0, ICONS = 1, GRID = 2, GESTURES = 3, ABOUT = 4, CHARGE = 6, FORM = 7, QUICK = 9, GUIDES = 10, GUIDE = 11, SOUND = 1;
+    static final int SWIPES = 5, ISLE = 8;
 
     private SharedPreferences prefs;
     private Ui ui;
     private FrameLayout host;
     private ScrollView scroll;
     private View screen;
-    private int page = MAIN, mainY;
+    private int page = MAIN, mainY, topic;
+    /** The pages on the way here, for the way back. */
+    private final java.util.ArrayList<Integer> trail = new java.util.ArrayList<>();
     /** The grid page shows the home screen or the drawer. */
     private boolean menu;
     private Sample picture;
@@ -48,7 +51,12 @@ public final class SettingsActivity extends Activity {
         if (b == null && WelcomeActivity.waits(this)) startActivity(new Intent(this, WelcomeActivity.class));
         host = new FrameLayout(this);
         setContentView(host);
-        if (b != null) page = b.getInt("page");
+        if (b != null) {
+            page = b.getInt("page");
+            topic = b.getInt("topic");
+            java.util.ArrayList<Integer> was = b.getIntegerArrayList("trail");
+            if (was != null) trail.addAll(was);
+        }
         // an own shape that was being made is not kept over a restart
         if (page == FORM) page = ICONS;
         show(0, 0, b == null);
@@ -58,9 +66,11 @@ public final class SettingsActivity extends Activity {
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
         b.putInt("page", page);
+        b.putInt("topic", topic);
+        b.putIntegerArrayList("trail", trail);
     }
 
-    private String state() { return Look.hash(this) + " " + ours() + LockService.ready() + SwipeService.ready() + IslandService.ready() + SwipeService.secure(this) + Dots.allowed(this) + prefs.getAll(); }
+    private String state() { return Look.hash(this) + " " + ours() + LockService.ready() + SwipeService.ready() + IslandService.ready() + SwipeService.secure(this) + Dots.allowed(this) + Guide.free(this) + Guide.enabled(this, IslandService.class) + Guide.enabled(this, SwipeService.class) + SwipeService.phone(this) + prefs.getAll(); }
 
     @Override
     protected void onResume() {
@@ -81,12 +91,16 @@ public final class SettingsActivity extends Activity {
             super.onBackPressed();
             return;
         }
-        page = page == SWIPES ? GESTURES : page == FORM ? ICONS : MAIN;
+        page = page == FORM ? ICONS : trail.isEmpty() ? MAIN : trail.remove(trail.size() - 1);
         show(page == MAIN ? mainY : 0, -1, false);
     }
 
-    private void go(int to) {
-        if (page == MAIN) mainY = scroll.getScrollY();
+    void go(int to) {
+        if (page == MAIN) {
+            mainY = scroll.getScrollY();
+            trail.clear();
+        }
+        if (to != FORM) trail.add(page);
         page = to;
         show(0, 1, true);
     }
@@ -114,6 +128,11 @@ public final class SettingsActivity extends Activity {
         else if (page == FORM) form(body, c);
         else if (page == ISLE) isle(body, c);
         else if (page == QUICK) quick(body, c);
+        else if (page == GUIDES) guides(body);
+        else if (page == GUIDE) {
+            ui.head(body, Str.s(Guide.NAMES[topic]));
+            Guide.build(this, ui, body, topic);
+        }
         else main(body, c);
         final View before = screen, now = outer[0];
         screen = now;
@@ -138,6 +157,38 @@ public final class SettingsActivity extends Activity {
         now.setTranslationX(way > 0 ? w : -w * .25f);
     }
 
+    // --- Step by step, see Guide
+
+    private void guides(LinearLayout body) {
+        ui.head(body, Str.s(R.string.guides));
+        LinearLayout card = ui.card(body);
+        card.setPadding(ui.px(20), ui.px(8), ui.px(16), ui.px(8));
+        for (int i = 0; i < Guide.NAMES.length; i++) {
+            if (!Guide.fits(i)) continue;
+            final int n = i;
+            int left = Guide.left(this, i);
+            ui.link(card, Str.s(Guide.NAMES[i]), left == 0 ? Str.s(R.string.guide_all) : Str.s(R.string.guide_left) + left, () -> guide(n));
+        }
+    }
+
+    private void guide(int n) {
+        topic = n;
+        go(GUIDE);
+    }
+
+    private void steps(LinearLayout card, int n) { card.addView(ui.button(Str.s(R.string.guide_show), true, v -> guide(n)), Ui.gap(ui.px(12))); }
+
+    void set(String key, Object v) {
+        SharedPreferences.Editor e = prefs.edit();
+        if (v instanceof Boolean) e.putBoolean(key, (Boolean) v);
+        else e.putInt(key, (Integer) v);
+        e.apply();
+        Dots.wake(this);
+        again();
+    }
+
+    void navigation() { if (!tried(new Intent("com.android.settings.GESTURE_NAVIGATION_SETTINGS"))) open(new Intent(Settings.ACTION_SETTINGS)); }
+
     // --- Pages
 
     private void main(LinearLayout body, Cfg c) {
@@ -159,6 +210,7 @@ public final class SettingsActivity extends Activity {
 
         card = ui.card(body);
         card.setPadding(ui.px(20), ui.px(8), ui.px(16), ui.px(8));
+        ui.link(card, Str.s(R.string.guides), Str.s(R.string.guides2), () -> go(GUIDES));
         ui.link(card, Str.s(R.string.presets), Str.s(R.string.presets2), () -> open(new Intent(this, PresetsActivity.class)));
         ui.link(card, Str.s(R.string.themes), Str.s(R.string.themes2), () -> open(new Intent(this, ThemesActivity.class)));
         ui.link(card, Str.s(R.string.icons), Str.s(R.string.icons2), () -> go(ICONS));
@@ -186,6 +238,9 @@ public final class SettingsActivity extends Activity {
         bar(card, Str.s(R.string.close_pace), "closePace", Math.round(c.closePace * 100), 40, 200, "%");
         float best = HomeActivity.best(this);
         if (best > 0) ui.toggle(card, Str.s(R.string.fastest) + Math.round(best) + Str.s(R.string.hertz), Str.s(R.string.fastest2), c.fastest, n -> yes("fastest", n));
+        words(card, R.string.ease);
+        ui.chips(card, new String[]{Str.s(R.string.ease_auto), Str.s(R.string.ease_full), Str.s(R.string.ease_light)}, c.ease, n -> num("ease", n));
+        ui.hint(card, Str.s(R.string.ease2) + (c.ease == 0 && Cfg.light(this, c) ? " " + Str.s(R.string.ease_now) : ""));
 
         turbo(body, c);
 
@@ -263,7 +318,7 @@ public final class SettingsActivity extends Activity {
         action(card, Str.s(R.string.swipe_down), "down", c.down);
         if ((c.tap2 == HomeActivity.LOCK || c.down == HomeActivity.LOCK) && !LockService.ready()) {
             ui.hint(card, Str.s(R.string.lock_about2));
-            card.addView(ui.button(Str.s(R.string.turn_on), true, v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), Ui.gap(ui.px(12)));
+            steps(card, Guide.LOCK);
             space(card);
         }
         card = ui.card(body);
@@ -272,9 +327,7 @@ public final class SettingsActivity extends Activity {
         ui.hint(card, Str.s(R.string.up_off));
         card = ui.card(body);
         ui.link(card, Str.s(R.string.swipes), Str.s(SwipeService.ready() ? R.string.swipes_on : R.string.swipes2), () -> go(SWIPES));
-        ui.link(card, Str.s(R.string.nav), Str.s(R.string.nav2), () -> {
-            if (!tried(new Intent("com.android.settings.GESTURE_NAVIGATION_SETTINGS"))) open(new Intent(Settings.ACTION_SETTINGS));
-        });
+        ui.link(card, Str.s(R.string.nav), Str.s(R.string.nav2), this::navigation);
     }
 
     /** Swipes of our own for phones that leave only buttons to other launchers. */
@@ -305,11 +358,7 @@ public final class SettingsActivity extends Activity {
             ui.hint(card, Str.s(R.string.edge_size2));
         } else {
             ui.hint(card, Str.s(R.string.swipes_how));
-            card.addView(ui.button(Str.s(R.string.turn_on), true, v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), Ui.gap(ui.px(14)));
-            if (Build.VERSION.SDK_INT >= 33) {
-                ui.hint(card, Str.s(R.string.swipes_locked));
-                card.addView(ui.button(Str.s(R.string.app_page), false, v -> appPage()), Ui.gap(ui.px(12)));
-            }
+            steps(card, c.relay ? Guide.PHONE : Guide.OWN);
         }
         // the buttons can be put away only from a computer
         String maker = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(java.util.Locale.ROOT);
@@ -772,13 +821,12 @@ public final class SettingsActivity extends Activity {
         card.addView(ui.button(Str.s(R.string.try_it), c.island == 0, v -> IslandService.show(host, Cfg.load(this), Math.max(1, Cfg.load(this).island))), Ui.gap(ui.px(14)));
         if (c.island == 0) return;
         if (!IslandService.ready()) {
-            ui.hint(card, Str.s(R.string.island_how));
-            card.addView(ui.button(Str.s(R.string.turn_on), true, v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), Ui.gap(ui.px(12)));
-            if (Build.VERSION.SDK_INT >= 33) {
-                ui.hint(card, Str.s(R.string.swipes_locked));
-                card.addView(ui.button(Str.s(R.string.app_page), false, v -> appPage()), Ui.gap(ui.px(12)));
-            }
-        } else ui.hint(card, Str.s(R.string.island_use));
+            ui.hint(card, Str.s(Guide.enabled(this, IslandService.class) ? R.string.island_stuck : R.string.island_how));
+            steps(card, Guide.ISLAND);
+        } else {
+            ui.hint(card, Str.s(R.string.island_use));
+            card.addView(ui.button(Str.s(R.string.guide_show), false, v -> guide(Guide.ISLAND)), Ui.gap(ui.px(12)));
+        }
 
         card = ui.card(body);
         ui.toggle(card, Str.s(R.string.island_music), Str.s(R.string.island_music2), c.islandMusic, n -> yes("islandMusic", n));
@@ -795,10 +843,10 @@ public final class SettingsActivity extends Activity {
         card = ui.card(body);
         ui.toggle(card, Str.s(R.string.island_idle), Str.s(R.string.island_idle2), c.islandIdle, n -> yes("islandIdle", n));
         bar(card, Str.s(R.string.island_wide), "islandWide", c.islandWide, 0, 100, "%");
-        bar(card, Str.s(R.string.island_down), "islandDown", c.islandDown, 0, 40, " dp");
+        bar(card, Str.s(R.string.island_down), "islandDown", c.islandDown, -24, 40, " dp");
     }
 
-    private void appPage() { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null))); }
+    void appPage() { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null))); }
 
     // --- Quick buttons
 
@@ -1323,7 +1371,7 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    private void open(Intent i) {
+    void open(Intent i) {
         if (!tried(i)) Toast.makeText(this, Str.s(R.string.not_here), Toast.LENGTH_LONG).show();
     }
 }

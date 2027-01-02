@@ -68,19 +68,26 @@ final class Island extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
+    /** The phone has put the window lower than it was asked to, by so many pixels. */
+    private int shifted;
+
+    void shifted(int by) { shifted = by; }
+
     /** The camera in the middle of the upper edge, if there is one: the pill goes around it. @param cut its upper and lower side, bar the height of the status bar */
     void camera(int cutTop, int cutLow, int bar) {
-        if (cutLow > cutTop && cutTop > 2 * dp) {
-            float h = Math.max(28 * dp, Math.min(44 * dp, cutLow - cutTop + 10 * dp)), y = (cutTop + cutLow) / 2f;
-            low = h;
-            top = Math.max(2 * dp, y - h / 2);
+        if (cutLow > cutTop) {
+            // as much above the camera as below it: where there is no room above, the pill gets lower, it does not slide down
+            float y = (cutTop + cutLow) / 2f, h = Math.max(28 * dp, Math.min(44 * dp, cutLow - cutTop + 10 * dp));
+            low = Math.max(24 * dp, Math.min(h, 2 * (y - 1.5f * dp)));
+            top = y - low / 2;
         } else {
-            low = Math.max(28 * dp, Math.min(40 * dp, Math.max(bar, cutLow) - 2 * dp));
-            top = cutLow > 0 ? 0 : 4 * dp;
+            // in the middle of the status bar
+            low = Math.max(24 * dp, Math.min(36 * dp, bar - 3 * dp));
+            top = (bar - low) / 2;
         }
-        top += cfg.islandDown * dp;
+        top = Math.max(0, top + cfg.islandDown * dp - shifted);
         if (style == PENINSULA) {
-            low += top;
+            low = Math.max(22 * dp, low + top);
             top = 0;
         }
         to(mode, false);
@@ -171,6 +178,7 @@ final class Island extends View {
             else forget();
         } else if (!change.running()) was = next;
         // room for the larger of the two and for the swing past the end
+        starting = null;
         room(Math.max(w, wide.value) * 1.07f, Math.max(h, high.value) * 1.1f);
         if (turbo || !move) {
             wide.set(w);
@@ -183,13 +191,43 @@ final class Island extends View {
             wide.value = low;
             high.value = style == PENINSULA ? 0 : low * .6f;
         }
-        wide.to(w, wide.speed());
-        high.to(h, high.speed(), () -> room(width(mode), height(mode)));
+        final Runnable go = () -> {
+            wide.to(w, wide.speed());
+            high.to(h, high.speed(), () -> room(width(mode), height(mode)));
+        };
+        // a window grows a few frames later than it is asked to, on a slow phone many: until then the island would be cut off
+        if (sample || roomy()) {
+            go.run();
+            return;
+        }
+        starting = go;
+        postDelayed(() -> start(go), 200);
+    }
+
+    private Runnable starting;
+    private int needW, needH;
+
+    private boolean roomy() { return getWidth() >= needW && getHeight() >= needH; }
+
+    private void start(Runnable go) {
+        if (starting != go || go == null) return;
+        starting = null;
+        go.run();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        if (starting != null && roomy()) post(() -> start(starting));
     }
 
     private void room(float w, float h) {
         if (w <= 0 || h <= 0) host.room(0, 0);
-        else host.room(Math.round(w + (style == PENINSULA ? 30 : 4) * dp), Math.round(top + h + 2 * dp));
+        else {
+            needW = Math.min(getResources().getDisplayMetrics().widthPixels, Math.round(w + (style == PENINSULA ? 30 : 4) * dp));
+            needH = Math.round(top + h + 2 * dp);
+            host.room(needW, needH);
+        }
     }
 
     // --- Touches

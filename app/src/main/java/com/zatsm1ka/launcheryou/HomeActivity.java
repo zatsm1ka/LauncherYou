@@ -57,7 +57,9 @@ public final class HomeActivity extends Activity implements Store.Listener {
     /** Weak phones show 60 pictures a second to other apps than their own, also when the screen can do more. */
     private void frames() {
         android.view.WindowManager.LayoutParams p = getWindow().getAttributes();
-        float best = Cfg.load(this).fastest ? best(this) : 0;
+        Cfg cfg = Cfg.load(this);
+        // a phone that is at its limit has more time for every picture at the usual rate
+        float best = cfg.fastest && !Cfg.light(this, cfg) ? best(this) : 0;
         if (p.preferredRefreshRate == best) return;
         p.preferredRefreshRate = best;
         getWindow().setAttributes(p);
@@ -135,7 +137,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         if (old != null && old != this && old.homely != homely && !old.isFinishing() && !old.isDestroyed()) old.finishAndRemoveTask();
         store = Store.get(this);
         widgets = AppWidgetManager.getInstance(this);
-        host = new AppWidgetHost(this, 1024);
+        host = new Hosted.Host(this, 1024);
         if (b != null) pending = b.getInt("pending", -1);
         store.listener = this;
         alive = new java.lang.ref.WeakReference<>(this);
@@ -191,10 +193,36 @@ public final class HomeActivity extends Activity implements Store.Listener {
         Dots.changed = () -> { if (home != null) home.dots(); };
         if (home != null && Cfg.load(this).dots) home.dots();
         registerReceiver(saver, new android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
+        later.removeCallbacks(deaf);
+        // the way home comes first, news of the widgets half a second later
+        if (!hears) {
+            if (away) later.postDelayed(hear, 500);
+            else hear.run();
+        }
+    }
+
+    private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean hears;
+    private final Runnable hear = () -> {
+        hears = true;
         try {
             host.startListening();
         } catch (RuntimeException e) {
             // too many widgets at once for one message: they will come with their next update
+            Log.w("LauncherYou", "widgets", e);
+        }
+    };
+    /** Not at once: who only looks into an app for a moment would wait for all widgets again. */
+    private final Runnable deaf = this::deaf;
+
+    private void deaf() {
+        if (!hears) return;
+        hears = false;
+        // another screen has taken over and listens itself
+        if (alive.get() != this) return;
+        try {
+            host.stopListening();
+        } catch (RuntimeException e) {
             Log.w("LauncherYou", "widgets", e);
         }
     }
@@ -211,11 +239,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
         if (alive.get() != this) return;
         store.awake(false);
         Dots.changed = null;
-        try {
-            host.stopListening();
-        } catch (RuntimeException e) {
-            Log.w("LauncherYou", "widgets", e);
-        }
+        later.removeCallbacks(hear);
+        later.postDelayed(deaf, 20000);
     }
 
     @Override
@@ -275,6 +300,8 @@ public final class HomeActivity extends Activity implements Store.Listener {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        later.removeCallbacksAndMessages(null);
+        deaf();
         if (store.listener == this) store.listener = null;
     }
 
@@ -357,7 +384,7 @@ public final class HomeActivity extends Activity implements Store.Listener {
         long wait = Math.max(0, shownAt + (swiped ? 650 : turbo ? 0 : 260) - now);
         // the picture goes ahead: once the app is there many phones stop the launcher at once. By now it covers the screen,
         // earlier it would hang there unfinished
-        if (!turbo && !r.isEmpty() && cfg.open != Fly.WINDOW) wait = Math.max(wait, Math.round(700 * cfg.opening() * Spring.pace));
+        if (!turbo && !r.isEmpty() && cfg.open != Fly.WINDOW) wait = Math.max(wait, Math.round((Cfg.light(this, cfg) ? 380 : 700) * cfg.opening() * Spring.pace));
         forget();
         if (wait == 0) go(app, r, turbo);
         else {
@@ -724,12 +751,41 @@ public final class HomeActivity extends Activity implements Store.Listener {
                 return home.ui.text(i.label, 14, home.ui.p.text2, false);
             }
             v.setPadding(0, 0, 0, 0);
+            final AppWidgetProviderInfo mine = info;
+            if (v instanceof Hosted) ((Hosted) v).watch((bad, asked) -> broken(i, mine, bad, asked));
             views.put(i.widgetId, v);
             home.post(() -> sized(i));
         }
         if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
         v.setVisibility(View.VISIBLE);
         return v;
+    }
+
+    /** Widgets that were made in the second way already. */
+    private final java.util.Set<Integer> second = new java.util.HashSet<>();
+
+    /** A widget can not be shown. The first time it is made again inside our window: some need its theme. Later only when asked. */
+    private void broken(Item i, AppWidgetProviderInfo info, Hosted bad, boolean asked) {
+        if (views.get(i.widgetId) != bad || isDestroyed() || !asked && !second.add(i.widgetId)) return;
+        Log.w("LauncherYou", "widget can not be shown: " + i.key + (asked ? ", asked again" : ""));
+        ViewGroup p = (ViewGroup) bad.getParent();
+        AppWidgetHostView v;
+        try {
+            v = host.createView(new android.view.ContextThemeWrapper(this, Build.VERSION.SDK_INT >= 29 ? android.R.style.Theme_DeviceDefault_DayNight : android.R.style.Theme_DeviceDefault), i.widgetId, info);
+        } catch (RuntimeException e) {
+            Log.w("LauncherYou", "widget " + i.key, e);
+            return;
+        }
+        v.setPadding(0, 0, 0, 0);
+        if (v instanceof Hosted) ((Hosted) v).watch((b, a) -> broken(i, info, b, a));
+        views.put(i.widgetId, v);
+        if (p != null) {
+            int at = p.indexOfChild(bad);
+            p.removeView(bad);
+            v.setTag(i);
+            p.addView(v, at);
+        }
+        home.post(() -> sized(i));
     }
 
     /** Tells the widget how much room it has now. */

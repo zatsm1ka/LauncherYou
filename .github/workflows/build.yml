@@ -33,6 +33,10 @@ on:
         type: boolean
         default: false
 
+      fixes:
+        description: Only what was repaired after the first testers
+        type: boolean
+        default: false
       relay:
         description: Only the gestures of the phone with another main launcher
         type: boolean
@@ -144,6 +148,7 @@ jobs:
           BIG: ${{ inputs.big }}
           NEXT: ${{ inputs.next }}
           RELAY: ${{ inputs.relay }}
+          FIXES: ${{ inputs.fixes }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64

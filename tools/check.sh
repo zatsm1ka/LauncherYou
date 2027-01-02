@@ -145,6 +145,43 @@ PY
   $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; find "Ready signs"; press "Ready signs"; sleep 2; top; press "Back"; sleep 2; find "About"; press "About.*"; sleep 2; shot g18
   finish 0
 fi
+if [ "$FIXES" = "true" ]; then
+  which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+  front() { $A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity' | grep -oE '[a-z0-9.]+/[A-Za-z0-9._]+'; }
+  set_() { $A shell am start -W -n $P/.SettingsActivity >/dev/null; sleep 3; top; for n in 1 2 3 4; do [ -n "$(where "Presets")" ] && break; $A shell input keyevent 4; sleep 2; top; done; }
+  API=$($A shell getprop ro.build.version.sdk | tr -d '\r'); SV="$P/$P"; echo "версия $API, память: $($A shell cat /proc/meminfo | head -1)"
+  LOW=$(where "Phone"); SEC=$(where "Messages|Messaging|Chrome|Camera"); echo "первая $LOW, вторая $SEC"
+  for K in "Everything" "Light"; do set_; find "$K"; press "$K"; sleep 1; shot "ease$K"; $A shell input keyevent 3; sleep 4
+    # прогреть приложения, потом в 8 раз медленнее: открыть одно и сразу другое
+    for X in "$LOW" "$SEC"; do $A shell input tap $X; sleep 6; $A shell input keyevent 3; sleep 3; done
+    film "q$K" "input tap $LOW; sleep 2; input keyevent 3"
+    $A shell setprop log.tag.LauncherSlow VERBOSE; $A shell am force-stop $P; $A shell input keyevent 3; sleep 6
+    film "two$K" "input tap $LOW; sleep 1.6; input tap $SEC"; echo "после двух подряд: $(front)"; $A shell input keyevent 3; sleep 7; shot "twoEnd$K"
+    film "three$K" "input tap $LOW; sleep 1.6; input tap $SEC; sleep 1.2; input keyevent 3"; sleep 5; echo "после двух и домой: $(front)"; shot "threeEnd$K"
+    $A shell setprop log.tag.LauncherSlow INFO; $A shell am force-stop $P; $A shell input keyevent 3; sleep 5
+    for n in 3 4 5 6 7; do $A shell "input tap $LOW; sleep 0.$n; input tap $SEC; sleep 0.$n; input keyevent 3; sleep 0.3"; done; sleep 3; echo "после частых: $(front)"; shot "many$K"
+  done
+  set_; press "Everything"; find "Auto"; press "Auto"; sleep 1
+  # плавность: чистое открытие и закрытие
+  $A shell input keyevent 3; sleep 4; $A shell dumpsys gfxinfo $P reset >/dev/null; for n in 1 2 3 4; do $A shell input tap $LOW; sleep 3; $A shell input keyevent 3; sleep 3; done; $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames|50th|90th|95th" | head -6
+  # туториалы
+  set_; press "How to switch on"; sleep 2; shot guides; N=0
+  for G in "Make LauncherYou the main launcher" "LauncherYou swipes instead of buttons" "The phone.s own gestures .beta." "Island and peninsula" "Screen off with a double tap" "Notification dots"; do N=$((N + 1)); find "$G"; press "$G"; sleep 3; shot "g$N"; sw 50 80 50 25 500 2; shot "g${N}b"; $A shell input keyevent 4; sleep 2; done
+  press "Island and peninsula"; sleep 2; press "Turn on"; sleep 2; shot gIsle1; find "Open"; press "Open"; sleep 4; echo "службы: $(front)"; shot gOpen; $A shell input keyevent 4; sleep 2
+  $A shell cmd notification allow_listener $P/$P.Dots; $A shell settings put secure enabled_accessibility_services $SV.IslandService; $A shell settings put secure accessibility_enabled 1; sleep 4; $A shell input keyevent 3; sleep 2; $A shell am start -n $P/.SettingsActivity >/dev/null; sleep 3; shot gIsle2
+  # остров: место, рост, оба вида, с вырезом камеры и без
+  set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; find "New notifications.*"; press "New notifications.*"; find "Always there.*"; press "Always there.*"; sleep 1; find "Higher or lower"; shot iSet; $A shell input keyevent 3; sleep 3; shot iIdle
+  note() { $A shell "cmd notification post -t $1 $1 'Hello from the island'; sleep 1.6; screencap -p /sdcard/n.png"; $A exec-out cat /sdcard/n.png > s.png; shot2 "$1"; sleep 5; }
+  note iNote; film vGrow "cmd notification post -t Grow grow 'One more'"
+  $A shell cmd overlay list | grep -i cutout | head -8
+  for O in com.android.internal.display.cutout.emulation.hole com.android.internal.display.cutout.emulation.tall com.android.internal.display.cutout.emulation.waterfall; do $A shell cmd overlay enable $O 2>/dev/null || continue; sleep 9; X=${O##*.}; $A shell input keyevent 3; sleep 3; shot "i$X"; note "n$X"; $A shell cmd overlay disable $O; sleep 7; done
+  set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Peninsula"; sleep 2; press "Show"; sleep 1; shot iShow; sleep 9; $A shell cmd overlay enable com.android.internal.display.cutout.emulation.hole 2>/dev/null; sleep 9; $A shell input keyevent 3; sleep 3; shot pIdle; note pNote; $A shell cmd overlay disable com.android.internal.display.cutout.emulation.hole 2>/dev/null; sleep 6
+  # служба убита: настройки это видят
+  set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Off"; sleep 1; $A shell settings put secure enabled_accessibility_services "''"; $A shell input keyevent 3; sleep 3
+  # виджет, который не рисуется
+  $A shell setprop log.tag.LauncherBadWidget VERBOSE; hold 50 45; press "Widgets"; sleep 4; shot wList; press "Clock.*|Analog.*|Digital.*"; sleep 3; shot wPick; press "Analog.*|Digital.*|Clock.*"; sleep 5; shot wBad; $A shell setprop log.tag.LauncherBadWidget INFO; press "The widget did not load.*"; sleep 4; shot wGood
+  finish 0
+fi
 if [ "$RELAY" = "true" ]; then
   which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
   front() { $A shell dumpsys activity activities | grep -m1 -iE 'mResumedActivity|topResumedActivity' | grep -oE '[a-z0-9.]+/[A-Za-z0-9._]+'; }
