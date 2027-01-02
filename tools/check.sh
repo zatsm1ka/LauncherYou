@@ -179,7 +179,7 @@ if [ "$FIXES" = "true" ]; then
   # служба убита: настройки это видят
   set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Off"; sleep 1; $A shell settings put secure enabled_accessibility_services "''"; $A shell input keyevent 3; sleep 3
   # виджет, который не рисуется
-  $A shell setprop log.tag.LauncherBadWidget VERBOSE; hold 50 45; press "Widgets"; sleep 4; shot wList; find "Analog clock|Month"; press "Analog clock|Month"; sleep 6; shot wBad; $A shell setprop log.tag.LauncherBadWidget INFO; press "(?s)The widget did not load.*"; sleep 5; shot wGood
+  $A shell setprop log.tag.LauncherBadWidget VERBOSE; hold 50 45; press "Widgets"; sleep 4; shot wList; find "Analog clock|Month"; press "Analog clock|Month"; sleep 4; press "Create"; sleep 6; shot wBad; $A shell setprop log.tag.LauncherBadWidget INFO; press "(?s)The widget did not load.*"; sleep 5; shot wGood
   finish 0
 fi
 if [ "$RELAY" = "true" ]; then
