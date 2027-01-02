@@ -507,4 +507,5 @@
     <string name="ease_light">"Light"</string>
     <string name="ease2">"“Light” removes the movement behind the app card, the animations themselves stay. “Auto” switches it on by itself when the phone cannot keep up."</string>
     <string name="ease_now">"Now: light"</string>
+    <string name="guide_q">"“#”"</string>
 </resources>

@@ -200,7 +200,9 @@ public final class IslandService extends AccessibilityService implements SharedP
     }
 
     /** Over a screen of the settings, without any permission. */
-    static void show(android.widget.FrameLayout host, Cfg c, int style) {
+    static void show(View screen, Cfg c, int style) {
+        // the whole window: the content itself begins under the status bar on many phones, and the island would hang too low there
+        final android.widget.FrameLayout host = (android.widget.FrameLayout) screen.getRootView();
         for (int i = host.getChildCount() - 1; i >= 0; i--) if (host.getChildAt(i) instanceof Island) host.removeViewAt(i);
         final Island[] v = new Island[1];
         v[0] = new Island(host.getContext(), c, style, true, (w, h) -> { if (w == 0) host.post(() -> host.removeView(v[0])); });

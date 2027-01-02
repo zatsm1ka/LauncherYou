@@ -506,4 +506,5 @@
     <string name="ease_light">"Легко"</string>
     <string name="ease2">"«Легко» прибирає рух за карткою застосунку, самі анімації залишаються. «Авто» вмикає це саме, коли телефон не встигає."</string>
     <string name="ease_now">"Зараз: легко"</string>
+    <string name="guide_q">"«#»"</string>
 </resources>

@@ -174,8 +174,7 @@ final class Island extends View {
             was = mode;
             mode = next;
             change.set(turbo || !move ? 1 : 0);
-            if (!turbo && move) change.to(1, 0, this::forget);
-            else forget();
+            if (turbo || !move) forget();
         } else if (!change.running()) was = next;
         // room for the larger of the two and for the swing past the end
         starting = null;
@@ -192,6 +191,8 @@ final class Island extends View {
             high.value = style == PENINSULA ? 0 : low * .6f;
         }
         final Runnable go = () -> {
+            // words and form set out together
+            if (change.value < 1 && !change.running()) change.to(1, 0, this::forget);
             wide.to(w, wide.speed());
             high.to(h, high.speed(), () -> room(width(mode), height(mode)));
         };
@@ -330,9 +331,13 @@ final class Island extends View {
             path.close();
             c.drawPath(path, paint);
         } else c.drawRoundRect(r, round, round, paint);
+        // nothing of the content outside of the black, also while it grows
+        c.save();
+        c.clipRect(r);
         float t = change.value;
         if (was != mode && t < 1) content(c, was, Math.max(0, 1 - t * 2.6f));
         content(c, mode, was == mode ? 1 : Math.max(0, Math.min(1, (t - .3f) / .7f)));
+        c.restore();
     }
 
     private void say(Canvas c, String s, float x, float y, float size, float room, int color, boolean bold, Paint.Align how) {

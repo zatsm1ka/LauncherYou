@@ -76,11 +76,25 @@ public final class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (!state.isEmpty() && !state.equals(state())) show(scroll.getScrollY(), 0, false);
+        host.postDelayed(look, 700);
+    }
+
+    /** What the phone itself allows now. A service starts a moment after its switch, the page waits for it. */
+    private String rights() { return ours() + "" + LockService.ready() + SwipeService.ready() + IslandService.ready() + Dots.allowed(this) + Guide.free(this) + Guide.enabled(this, IslandService.class) + Guide.enabled(this, SwipeService.class) + SwipeService.phone(this); }
+
+    private String shown = "";
+    private final Runnable look = this::look;
+
+    private void look() {
+        boolean waits = page == GUIDE || page == GUIDES || page == ISLE || page == SWIPES || page == GESTURES;
+        if (waits && !shown.equals(rights()) && host.getChildCount() == 1) show(scroll.getScrollY(), 0, false);
+        host.postDelayed(look, 700);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        host.removeCallbacks(look);
         state = state();
     }
 
@@ -114,6 +128,7 @@ public final class SettingsActivity extends Activity {
     /** @param way 1 deeper, -1 back, 0 the same place drawn again */
     private void show(int y, int way, boolean enter) {
         ui = new Ui(this);
+        shown = rights();
         Cfg c = Cfg.load(this);
         ViewGroup[] outer = new ViewGroup[1];
         LinearLayout body = ui.screen(true, outer);

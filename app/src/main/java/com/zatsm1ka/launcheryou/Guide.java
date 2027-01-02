@@ -96,7 +96,7 @@ final class Guide {
     private void service(Class<?> service, boolean runs, int name) {
         boolean stuck = !runs && enabled(a, service);
         String n = Str.s(name), list = Str.s(made("samsung") ? R.string.guide_list_samsung : R.string.guide_list);
-        steps.add(new Step(Str.s(R.string.guide_service) + "«" + n + "»", Str.s(stuck ? R.string.guide_stuck : R.string.guide_service2).replace("#", list).replace("@", n), is(runs))
+        steps.add(new Step(Str.s(R.string.guide_service) + Str.s(R.string.guide_q).replace("#", n), Str.s(stuck ? R.string.guide_stuck : R.string.guide_service2).replace("#", list).replace("@", n), is(runs))
                 .button(R.string.guide_open, () -> a.open(services(a, service))).show(list, n));
         if (Build.VERSION.SDK_INT >= 33) steps.add(new Step(Str.s(R.string.guide_limit), Str.s(R.string.guide_limit2), runs || stuck ? YES : NOBODY_KNOWS)
                 .button(R.string.app_page, a::appPage));

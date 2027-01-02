@@ -58,7 +58,7 @@ if [ "$QUICK" = "true" ]; then
 fi
 # анимации: каждая на видео, кадры видео склеены в один снимок
 film() {
-  $A shell "screenrecord --time-limit 7 --bit-rate 6000000 /sdcard/v.mp4 & sleep 1.5; $2; wait"; $A pull /sdcard/v.mp4 v.mp4 >/dev/null
+  $A shell "screenrecord --time-limit ${LONG:-7} --bit-rate 6000000 /sdcard/v.mp4 & sleep 1.5; $2; wait"; $A pull /sdcard/v.mp4 v.mp4 >/dev/null
   rm -f k*.png; ffmpeg -v error -y -i v.mp4 -vf "mpdecimate=hi=400:lo=200:frac=0.02,scale=170:-1,tile=12x4" -frames:v 1 -fps_mode vfr k.png
   python3 - "$1" <<'PY'
 import base64, io, os, sys
@@ -156,9 +156,9 @@ if [ "$FIXES" = "true" ]; then
     for X in "$LOW" "$SEC"; do $A shell input tap $X; sleep 6; $A shell input keyevent 3; sleep 3; done
     film "q$K" "input tap $LOW; sleep 2; input keyevent 3"
     $A shell setprop log.tag.LauncherSlow VERBOSE; $A shell am force-stop $P; $A shell input keyevent 3; sleep 6
-    film "two$K" "input tap $LOW; sleep 1.6; input tap $SEC"; echo "после двух подряд: $(front)"; $A shell input keyevent 3; sleep 7; shot "twoEnd$K"
+    LONG=16; film "two$K" "input tap $LOW; sleep 1.6; input tap $SEC"; echo "после двух подряд: $(front)"; $A shell input keyevent 3; sleep 7; shot "twoEnd$K"
     film "three$K" "input tap $LOW; sleep 1.6; input tap $SEC; sleep 1.2; input keyevent 3"; sleep 5; echo "после двух и домой: $(front)"; shot "threeEnd$K"
-    $A shell setprop log.tag.LauncherSlow INFO; $A shell am force-stop $P; $A shell input keyevent 3; sleep 5
+    LONG=; $A shell setprop log.tag.LauncherSlow INFO; $A shell am force-stop $P; $A shell input keyevent 3; sleep 5
     for n in 3 4 5 6 7; do $A shell "input tap $LOW; sleep 0.$n; input tap $SEC; sleep 0.$n; input keyevent 3; sleep 0.3"; done; sleep 3; echo "после частых: $(front)"; shot "many$K"
   done
   set_; press "Everything"; find "Auto"; press "Auto"; sleep 1
@@ -166,7 +166,7 @@ if [ "$FIXES" = "true" ]; then
   $A shell input keyevent 3; sleep 4; $A shell dumpsys gfxinfo $P reset >/dev/null; for n in 1 2 3 4; do $A shell input tap $LOW; sleep 3; $A shell input keyevent 3; sleep 3; done; $A shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames|50th|90th|95th" | head -6
   # туториалы
   set_; press "How to switch on"; sleep 2; shot guides; N=0
-  for G in "Make LauncherYou the main launcher" "LauncherYou swipes instead of buttons" "The phone.s own gestures .beta." "Island and peninsula" "Screen off with a double tap" "Notification dots"; do N=$((N + 1)); find "$G"; press "$G"; sleep 3; shot "g$N"; sw 50 80 50 25 500 2; shot "g${N}b"; $A shell input keyevent 4; sleep 2; done
+  for G in "Make LauncherYou the main launcher" "LauncherYou swipes instead of buttons" "The phone.s own gestures .beta." "Island and peninsula" "Screen off with a double tap" "Notification dots"; do N=$((N + 1)); [ -n "$(where "$G")" ] || continue; press "$G"; sleep 3; shot "g$N"; sw 50 80 50 25 500 2; shot "g${N}b"; $A shell input keyevent 4; sleep 2; done
   press "Island and peninsula"; sleep 2; press "Turn on"; sleep 2; shot gIsle1; find "Open"; press "Open"; sleep 4; echo "службы: $(front)"; shot gOpen; $A shell input keyevent 4; sleep 2
   $A shell cmd notification allow_listener $P/$P.Dots; $A shell settings put secure enabled_accessibility_services $SV.IslandService; $A shell settings put secure accessibility_enabled 1; sleep 4; $A shell input keyevent 3; sleep 2; $A shell am start -n $P/.SettingsActivity >/dev/null; sleep 3; shot gIsle2
   # остров: место, рост, оба вида, с вырезом камеры и без
@@ -179,7 +179,7 @@ if [ "$FIXES" = "true" ]; then
   # служба убита: настройки это видят
   set_; find "Island and peninsula"; press "Island and peninsula"; sleep 2; press "Off"; sleep 1; $A shell settings put secure enabled_accessibility_services "''"; $A shell input keyevent 3; sleep 3
   # виджет, который не рисуется
-  $A shell setprop log.tag.LauncherBadWidget VERBOSE; hold 50 45; press "Widgets"; sleep 4; shot wList; press "Clock.*|Analog.*|Digital.*"; sleep 3; shot wPick; press "Analog.*|Digital.*|Clock.*"; sleep 5; shot wBad; $A shell setprop log.tag.LauncherBadWidget INFO; press "The widget did not load.*"; sleep 4; shot wGood
+  $A shell setprop log.tag.LauncherBadWidget VERBOSE; hold 50 45; press "Widgets"; sleep 4; shot wList; find "Analog clock|Month"; press "Analog clock|Month"; sleep 6; shot wBad; $A shell setprop log.tag.LauncherBadWidget INFO; press "(?s)The widget did not load.*"; sleep 5; shot wGood
   finish 0
 fi
 if [ "$RELAY" = "true" ]; then
